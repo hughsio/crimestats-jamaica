@@ -1,4 +1,5 @@
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ class BuildTest(unittest.TestCase):
         cls.addClassCleanup(cls.tmp.cleanup)
         root = Path(cls.tmp.name)
         scrape.run(PAGE, root / "data")
+        shutil.copy(ROOT / "site" / "data" / "population.csv", root / "data")
         cls.out = root / "out"
         cls.paths = build.build(root / "data", cls.out)
 
@@ -67,6 +69,17 @@ class BuildTest(unittest.TestCase):
         data = build.Data(Path(self.tmp.name) / "data")
         for name in data.names:
             self.assertEqual(sum(name == p or name.startswith(p + " ") for p in parishes), 1, name)
+
+    def test_rates(self):
+        data = build.Data(Path(self.tmp.name) / "data")
+        # STATIN prints a total of 2,774,538, one more than its own parish figures add up to.
+        self.assertEqual(sum(a["people"] for a in data.areas), 2774537)
+        rates = {n: (round(r, 1), c) for n, r, c in data.rates("murder")}
+        self.assertEqual(rates["Jamaica"], (17.6, 487))
+        self.assertEqual(rates["St. James"], (31.3, 59))
+        self.assertEqual(rates["Kingston & St. Andrew"][1], 154)
+        self.assertIn("both St. Catherine divisions together", self.text("divisions/st-catherine-north")[1])
+        self.assertTrue((self.out / "data" / "rates.csv").exists())
 
     def test_sitemap(self):
         locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]

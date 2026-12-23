@@ -38,6 +38,7 @@ a check fails, the site keeps its last good figures and the run shows the reason
 | `site/` | The website's source: plain HTML, CSS and JavaScript. |
 | `site/data/divisions.csv` | Latest report. `curr` is this year to date, `prev` the same period last year. |
 | `site/data/murders.csv` | Murders per year since 1962. |
+| `site/data/population.csv` | Residents by parish from STATIN's 2022 census, and the police divisions in each. Edit it when newer figures come out or a division changes. |
 | `site/data/history/` | One file per report, named by its end date. |
 | `tests/` | Tests, run on a saved sample of the page's tables. |
 | `.github/workflows/update.yml` | The weekly job. Change `cron` to change the day (times are UTC). |
@@ -53,8 +54,9 @@ python3 -m http.server -d _site 8000       # then open http://localhost:8000
 
 ## About the figures
 
-They are counts, not rates per resident, and can change as investigations
-continue. Charts use [D3](https://d3js.org), included under its ISC licence.
+Rates divide the year-to-date count by residents in the 2022 census. Kingston and
+St. Andrew are combined because police divisions cross the parish line. Figures
+can change as investigations continue. Charts use [D3](https://d3js.org), included under its ISC licence.
 
 The parish map uses boundaries from [Natural Earth](https://www.naturalearthdata.com)
 (public domain). The fonts, Bricolage Grotesque and Atkinson Hyperlegible Next,

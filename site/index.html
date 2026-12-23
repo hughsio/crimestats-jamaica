@@ -27,7 +27,10 @@
     <div class="map-bar">
       <label for="mapcrime">Map shows</label>
       <select id="mapcrime" class="dash-select"><option value="total">All serious crimes</option><option value="murder">Murders</option><option value="shooting">Shootings</option><option value="rape">Rapes</option><option value="robbery">Robberies</option><option value="breakin">Break-ins</option></select>
-      <span class="map-key"><span><i class="fell"></i>Fewer than <span data-draw="prev">last year</span></span><span><i class="rose"></i>More</span></span>
+      <label for="mapby" class="sr">Colour the map by</label>
+      <select id="mapby" class="dash-select"><option value="change">Change from last year</option><option value="rate">Per 100,000 people</option></select>
+      <span class="map-key" data-key="change"><span><i class="fell"></i>Fewer than <span data-draw="prev">last year</span></span><span><i class="rose"></i>More</span></span>
+      <span class="map-key" data-key="rate" hidden><span>Lower rate</span><i class="ramp"></i><span>Higher rate</span></span>
     </div>
     <svg class="map" viewBox="0 0 800 328" role="group" aria-label="Map of Jamaica by parish">
       <g class="parish" data-parish="St. Ann" role="button" tabindex="0" aria-label="St. Ann"><path d="M334.4,28.4L338.1,28.7L347.4,31.0L354.7,35.4L366.0,32.5L384.3,32.5L403.1,34.7L416.1,38.0L417.6,39.7L419.0,44.3L420.7,45.9L422.8,45.9L424.7,45.0L425.8,43.8L425.6,43.1L441.5,45.9L443.5,47.1L449.5,52.4L451.4,53.6L463.0,54.0L475.3,51.9L475.5,53.6L478.6,67.4L478.8,69.3L479.5,72.0L480.3,73.3L482.2,75.1L483.1,76.5L483.8,77.9L483.0,86.3L483.1,87.5L483.9,88.8L488.3,94.1L489.8,96.5L490.9,99.9L491.4,103.1L492.0,105.2L492.4,106.2L494.8,109.4L501.6,116.3L480.2,128.3L473.0,131.1L425.1,137.2L392.8,136.8L375.3,133.6L368.5,130.8L366.6,130.5L365.2,130.5L353.1,133.2L352.2,133.7L349.7,135.6L348.4,136.4L345.8,137.4L344.2,137.7L342.6,137.8L333.5,136.2L325.2,133.5L339.3,65.9L339.4,64.1L339.3,62.4L337.4,60.0L336.9,58.9L336.9,57.6L337.9,55.2L338.1,53.0L337.9,50.3L333.8,39.7L333.5,36.6L334.2,29.2Z"/><text x="405" y="93">St. Ann</text></g>
@@ -92,6 +95,15 @@
 </section>
 </div>
 
+<section class="jc-card" id="rates">
+  <div>
+    <h2 class="jc-h2" id="rates-h"><span data-draw="crimeplural">Serious crimes</span> per 100,000 people</h2>
+    <p class="jc-sub">A fairer way to compare areas of different sizes. Figures cover <span data-draw="period">the year so far</span>, not a full year. Pick a different crime at the top of this section.</p>
+  </div>
+  <div class="rates" data-draw="rates"></div>
+  <p class="jc-sub">Population is from <a href="https://statinja.gov.jm/PopCensus/Census2022/Population%20Change%20by%20Parish.aspx">STATIN’s 2022 census</a>. Lighter bars are based on fewer than 10 cases, so those rates can swing a lot. Kingston and St. Andrew are combined because police divisions cross the line between them.</p>
+</section>
+
 <section class="jc-card" id="heatmap">
   <div>
     <h2 class="jc-h2" id="heat-h">Where each crime rose or fell</h2>
@@ -132,9 +144,10 @@
 <section class="wrap about" id="reading" aria-labelledby="read-h">
   <h2 class="big" id="read-h">Reading the numbers</h2>
   <dl class="notes">
-    <div><dt>Where they come from</dt><dd>Everything comes from the <a href="https://jcf.gov.jm/stats-2/">JCF statistics page</a>. Our software reads it every Wednesday and checks that the figures match the police’s own totals before publishing. Last checked <span data-draw="checked">—</span>.</dd></div>
+    <div><dt>Where they come from</dt><dd>Every crime figure comes from the <a href="https://jcf.gov.jm/stats-2/">JCF statistics page</a>. Our software reads it every Wednesday and checks that the figures match the police’s own totals before publishing. Last checked <span data-draw="checked">—</span>.</dd></div>
     <div><dt>What counts as a serious crime</dt><dd>The total adds murders, shooting incidents, rapes, robberies and break-ins. People injured in shootings are counted separately.</dd></div>
-    <div><dt>They are counts, not rates</dt><dd>An area with more residents will usually record more crime. A higher number doesn’t mean a higher risk for each person.</dd></div>
+    <div><dt>Counts and rates</dt><dd>Areas with more residents usually record more crime, so use the rate per 100,000 people to compare them. We divide the police count by the number of residents in STATIN’s 2022 census.</dd></div>
+    <div><dt>What a rate can’t tell you</dt><dd>It isn’t your personal risk. It counts residents only, so places with many visitors or commuters can look worse than they are. It also covers the year so far, so don’t compare it with yearly rates for other countries.</dd></div>
     <div><dt>Small numbers jump around</dt><dd>Going from 2 to 4 is a 100% rise. Look at the actual counts as well as the percentage.</dd></div>
     <div><dt>Only recorded crimes are here</dt><dd>Crimes that were never reported to the police can’t appear. The police may also revise figures as investigations continue.</dd></div>
     <div><dt>The map groups divisions by name</dt><dd>Kingston, St. Andrew and St. Catherine each have more than one police division, so the map adds them together. Police boundaries may not follow parish lines exactly.</dd></div>
@@ -145,8 +158,8 @@
 <section class="wrap about" id="data" aria-labelledby="data-h">
   <h2 class="big" id="data-h">Use the data</h2>
   <div class="prose">
-    <p>Writing a story, a paper or a report? Download the figures and check them yourself. Please credit the Jamaica Constabulary Force as the source.</p>
-    <p class="downloads"><a href="data/divisions.csv" download>Division figures (CSV)</a><a href="data/murders.csv" download>Murders by year (CSV)</a></p>
+    <p>Writing a story, a paper or a report? Download the figures and check them yourself. Please credit the Jamaica Constabulary Force for the crime figures and STATIN for the population figures.</p>
+    <p class="downloads"><a href="data/divisions.csv" download>Division figures (CSV)</a><a href="data/murders.csv" download>Murders by year (CSV)</a><a href="data/rates.csv" download>Rates per 100,000 (CSV)</a></p>
   </div>
 </section>
 

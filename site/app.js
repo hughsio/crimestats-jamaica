@@ -10,7 +10,7 @@ const drawings = {};
 const define = (name, fn) => { drawings[name] = fn; };
 const draw = name => document.querySelectorAll(`[data-draw="${name}"]`).forEach(drawings[name]);
 
-let meta, divisions, murders, long, direction, record;
+let meta, divisions, murders, population, long, direction, record;
 const date = (iso, year) => d3.utcFormat(year ? '%B %-d, %Y' : '%B %-d')(new Date(iso + 'T00:00:00Z'));
 S.get = (d, c) => long.find(r => r.division === d && r.crime === c);
 S.tip = el => {
@@ -192,13 +192,13 @@ const press = (attr, key, val, names) => document.querySelectorAll(`[${attr}]`).
   document.querySelectorAll(`[${attr}]`).forEach(o => o.setAttribute('aria-pressed', String(o === b)));
   names.forEach(n => draw(n));
 }));
-press('data-crime', 'crime', String, ['crimename', 'sum', 'dumbbell']);
+press('data-crime', 'crime', String, ['crimename', 'crimeplural', 'sum', 'dumbbell', 'rates']);
 press('data-mode', 'mode', String, ['heat']);
 press('data-range', 'range', Number, ['line']);
 document.querySelectorAll('#sort').forEach(s => s.addEventListener('change', () => { S.sort = s.value; draw('dumbbell'); }));
 
 // ---- Parish map and area finder
-S.map = {crime: 'total', parish: null, hover: null};
+S.map = {crime: 'total', by: 'change', parish: null, hover: null};
 S.plural = {total: 'serious crimes', murder: 'murders', shooting: 'shootings', rape: 'rapes', robbery: 'robberies', breakin: 'break-ins'};
 S.members = parish => divisions.map(r => r.division).filter(d => d === parish || d.startsWith(parish + ' '));
 S.parish = parish => {
@@ -206,29 +206,59 @@ S.parish = parish => {
   const prev = d3.sum(rows, r => r.prev), curr = d3.sum(rows, r => r.curr), change = curr - prev;
   return {prev, curr, change, pct: prev ? Math.round(1000 * Math.abs(change) / prev) / 10 : null};
 };
+// Rates use whole census areas, because Kingston and St. Andrew divisions cross the parish line.
+S.rates = crime => {
+  const list = population.map(p => {
+    const members = p.divisions.split('|'), curr = d3.sum(members, d => S.get(d, crime).curr);
+    return {area: p.area, members, people: +p.population, curr, rate: 1e5 * curr / p.population};
+  });
+  const people = d3.sum(list, r => r.people), curr = d3.sum(list, r => r.curr);
+  return [...list, {area: 'Jamaica', island: true, people, curr, rate: 1e5 * curr / people}].sort((a, b) => b.rate - a.rate);
+};
+S.areaOf = parish => { const d = S.members(parish)[0]; return S.rates(S.map.crime).find(r => !r.island && r.members.includes(d)); };
+define('crimeplural', el => { const p = S.crime === 'total' ? 'serious crimes' : S.plural[S.crime]; el.textContent = p[0].toUpperCase() + p.slice(1); });
+define('rates', el => {
+  const rows = S.rates(S.crime), top = rows[0].rate || 1;
+  el.replaceChildren(...rows.map(r => {
+    const row = document.createElement('div'), name = document.createElement('span'), bar = document.createElement('i'), rate = document.createElement('b'), n = document.createElement('small');
+    row.className = r.island ? 'island' : r.curr < 10 ? 'few' : '';
+    name.textContent = r.area; rate.textContent = r.rate.toFixed(1); n.textContent = `${S.fmt(r.curr)} recorded`;
+    bar.style.setProperty('--w', 100 * r.rate / top + '%');
+    row.append(name, bar, rate, n); return row;
+  }));
+});
 function ring(name) {
   // Drawn last so neighbouring parishes can't cover the outline.
-  const shape = [...document.querySelectorAll('.parish')].find(g => g.dataset.parish === name)?.querySelector('path');
-  document.querySelectorAll('.map .ring').forEach(p => p.setAttribute('d', shape ? shape.getAttribute('d') : ''));
+  const together = name && S.map.by === 'rate' ? S.areaOf(name).members : [];
+  const shapes = [...document.querySelectorAll('.parish')].filter(g => g.dataset.parish === name || S.members(g.dataset.parish).some(d => together.includes(d)));
+  document.querySelectorAll('.map .ring').forEach(p => p.setAttribute('d', name ? shapes.map(g => g.querySelector('path').getAttribute('d')).join('') : ''));
 }
 function paintMap() {
   ring(S.map.parish);
+  const byRate = S.map.by === 'rate', highest = byRate ? d3.max(S.rates(S.map.crime), r => r.rate) || 1 : 1;
+  document.querySelectorAll('[data-key]').forEach(k => { k.hidden = k.dataset.key !== S.map.by; });
   document.querySelectorAll('.parish').forEach(g => {
-    const p = S.parish(g.dataset.parish);
-    g.classList.toggle('fell', p.change < 0);
-    g.classList.toggle('rose', p.change > 0);
-    g.style.setProperty('--k', p.change ? Math.round((p.change > 0 ? 70 : 45) + (p.change > 0 ? 30 : 55) * Math.min(1, (p.pct ?? 50) / 50)) + '%' : '0%');
+    const p = S.parish(g.dataset.parish), area = byRate && S.areaOf(g.dataset.parish);
+    g.classList.toggle('byrate', byRate);
+    g.classList.toggle('fell', !byRate && p.change < 0);
+    g.classList.toggle('rose', !byRate && p.change > 0);
+    g.style.setProperty('--k', byRate ? Math.round(100 * area.rate / highest) + '%' : p.change ? Math.round((p.change > 0 ? 70 : 45) + (p.change > 0 ? 30 : 55) * Math.min(1, (p.pct ?? 50) / 50)) + '%' : '0%');
     g.setAttribute('aria-pressed', String(g.dataset.parish === S.map.parish));
-    g.setAttribute('aria-label', `${g.dataset.parish}: ${p.curr} ${S.plural[S.map.crime]}, ${p.prev} in ${meta.prev_year}`);
+    g.setAttribute('aria-label', byRate ? `${area.area}: ${area.rate.toFixed(1)} ${S.plural[S.map.crime]} per 100,000 people` : `${g.dataset.parish}: ${p.curr} ${S.plural[S.map.crime]}, ${p.prev} in ${meta.prev_year}`);
   });
 }
 define('readout', el => {
   const name = S.map.hover || S.map.parish;
   if (!name) { el.textContent = 'Tap a parish to see its numbers.'; return; }
-  const p = S.parish(name), b = document.createElement('b'), list = S.members(name);
+  const p = S.parish(name), b = document.createElement('b'), list = S.map.by === 'rate' ? S.areaOf(name).members : S.members(name);
   b.textContent = name;
   const how = p.change ? `${p.change < 0 ? 'down' : 'up'}${p.pct === null ? '' : ` ${p.pct.toFixed(1)}%`} from ${S.fmt(p.prev)}` : `the same as ${meta.prev_year}`;
   const parts = [b, ` ${S.fmt(p.curr)} ${S.plural[S.map.crime]}, ${how}. `];
+  if (S.map.by === 'rate') {
+    const area = S.areaOf(name), island = S.rates(S.map.crime).find(r => r.island);
+    b.textContent = area.area;
+    parts[1] = ` ${area.rate.toFixed(1)} ${S.plural[S.map.crime]} per 100,000 people, against ${island.rate.toFixed(1)} for all Jamaica. `;
+  }
   list.forEach((d, i) => {
     const a = document.createElement('a'); a.href = `divisions/${slug(d)}/`;
     a.textContent = list.length > 1 ? d.replace(name + ' ', '') : 'See the full page';
@@ -248,6 +278,8 @@ function setUpMap() {
   });
   const crime = document.getElementById('mapcrime');
   if (crime) { S.map.crime = crime.value; crime.addEventListener('change', () => { S.map.crime = crime.value; paintMap(); draw('readout'); }); }
+  const by = document.getElementById('mapby');
+  if (by) { S.map.by = by.value; by.addEventListener('change', () => { S.map.by = by.value; paintMap(); draw('readout'); }); }
   paintMap();
 }
 document.getElementById('finder')?.addEventListener('submit', e => {
@@ -258,7 +290,7 @@ document.getElementById('finder')?.addEventListener('submit', e => {
 async function start() {
   S.fmt = d3.format(',');
   const opt = {cache: 'no-cache'};
-  [meta, divisions, murders] = await Promise.all([d3.json('data/meta.json', opt), d3.csv('data/divisions.csv', opt), d3.csv('data/murders.csv', opt)]);
+  [meta, divisions, murders, population] = await Promise.all([d3.json('data/meta.json', opt), d3.csv('data/divisions.csv', opt), d3.csv('data/murders.csv', opt), d3.csv('data/population.csv', opt)]);
   long = compare(divisions);
   direction = Object.keys(S.names).map(crime => {
     const d = long.filter(r => r.crime === crime && r.division !== 'All divisions');

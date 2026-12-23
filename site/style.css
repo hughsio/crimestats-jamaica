@@ -118,6 +118,22 @@ main>.jc:last-child{padding-bottom:clamp(44px,6vw,76px)}
 @media(max-width:900px){.hero>.wrap,.about,.contact .wrap{grid-template-columns:minmax(0,1fr)}.foot .wrap{grid-template-columns:repeat(2,minmax(0,1fr))}.foot-lead{grid-column:1/-1}}
 @media(max-width:600px){.parish text,.parish .lead{display:none}.map-key{margin-left:0;width:100%}.top nav{width:100%;justify-content:space-between}.foot .wrap{grid-template-columns:minmax(0,1fr);gap:22px}.foot li a{padding:8px 0}}
 
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.map-key{align-items:center}
+.map-key .ramp{width:92px;margin:0;background:linear-gradient(90deg,#2b5e4b,#fff0b8)}
+.parish.byrate>path:first-child{fill:color-mix(in oklab,#fff0b8 var(--k),#1d4a39)}
+.parish.byrate text{fill:#0b2a1f;paint-order:stroke;stroke:#ffffffb0;stroke-width:2.5px}
+.parish.byrate[data-parish=Kingston] text{fill:var(--on-deep);stroke:none}
+.rates{display:grid;gap:3px}
+.rates>div{display:grid;grid-template-columns:172px minmax(0,1fr) 58px 112px;gap:12px;align-items:center;padding:5px 0;font-variant-numeric:tabular-nums}
+.rates i{display:block;height:16px;background:linear-gradient(var(--series),var(--series)) 0/var(--w) 100% no-repeat;border-radius:2px}
+.rates .few i{opacity:.42}
+.rates b{text-align:right}
+.rates small{color:var(--fg-muted);font-size:14px;text-align:right}
+.rates .island{border-block:1px solid var(--line);font-weight:700}
+.rates .island i{background-image:linear-gradient(var(--gold),var(--gold))}
+@media(max-width:600px){.rates>div{grid-template-columns:minmax(0,1fr) auto auto;gap:3px 10px}.rates i{grid-column:1/-1;grid-row:2;height:10px}}
+
 /* Charts */
 .jc-sub{margin:4px 0 0;color:var(--fg-muted);font-size:var(--size-body);line-height:1.5;max-width:72ch}
 .jc :focus-visible{outline:2px solid var(--fg);outline-offset:2px}

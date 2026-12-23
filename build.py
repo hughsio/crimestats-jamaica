@@ -17,6 +17,7 @@ from pathlib import Path
 SITE_URL = "https://www.jamaicacrimestats.com"
 ROOT = Path(__file__).resolve().parent
 ALL = "All divisions"
+CENSUS = "https://statinja.gov.jm/PopCensus/Census2022/Population%20Change%20by%20Parish.aspx"
 # key: (label, plural used in sentences)
 CRIMES = {
     "murder": ("Murder", "murders"), "shooting": ("Shooting", "shootings"), "rape": ("Rape", "rapes"),
@@ -79,6 +80,11 @@ class Data:
         with open(folder / "murders.csv", encoding="utf-8") as f:
             self.murders = [(int(r["year"]), int(r["murders"])) for r in csv.DictReader(f)]
         self.names = list(self.rows)
+        with open(folder / "population.csv", encoding="utf-8") as f:
+            self.areas = [{"area": r["area"], "people": int(r["population"]), "members": r["divisions"].split("|")} for r in csv.DictReader(f)]
+        listed = sorted(m for a in self.areas for m in a["members"])
+        if listed != sorted(self.names):
+            raise SystemExit(f"population.csv doesn't match the police divisions: {sorted(set(listed) ^ set(self.names))}")
         self.all = {k: sum(r[k] for r in self.rows.values()) for k in self.rows[self.names[0]]}
         self.prev, self.curr = self.meta["prev_year"], self.meta["curr_year"]
         self.period = f"{day(self.meta['period_start'])} to {day(self.meta['period_end'], True)}"
@@ -90,6 +96,12 @@ class Data:
     def rank(self, name, crime):
         mine = self.pair(name, crime)[0]
         return 1 + sum(self.pair(n, crime)[0] > mine for n in self.names)
+
+    def rates(self, crime, when=0):
+        """(area, rate per 100,000, count) for each census area and Jamaica, highest first. when: 0 this year, 1 last year."""
+        out = [(a["area"], sum(self.pair(m, crime)[when] for m in a["members"]), a["people"]) for a in self.areas]
+        out.append(("Jamaica", sum(o[1] for o in out), sum(o[2] for o in out)))
+        return sorted(((n, 1e5 * c / p, c) for n, c, p in out), key=lambda o: -o[1])
 
     def history(self):
         years = [m for m in self.murders if m[0] < self.curr]
@@ -120,6 +132,45 @@ def partial(name, base):
     return (ROOT / "site" / f"_{name}.html").read_text(encoding="utf-8").replace("{base}", base or "./").strip()
 
 
+def rate_rows(data, crime="total"):
+    """Must match the 'rates' drawing in site/app.js."""
+    rows = data.rates(crime)
+    top = rows[0][1] or 1
+    return "".join(
+        f'<div class="{"island" if n == "Jamaica" else "few" if c < 10 else ""}"><span>{escape(n)}</span>'
+        f'<i style="--w:{100 * r / top:.1f}%"></i><b>{r:.1f}</b><small>{num(c)} recorded</small></div>' for n, r, c in rows)
+
+
+def rate_section(data, name):
+    """How a division's area compares with the island, allowing for population."""
+    area = next(a for a in data.areas if name in a["members"])
+    label, alone = area["area"], len(area["members"]) == 1
+    rows = ""
+    for c in ["total", *CRIMES]:
+        table = data.rates(c)
+        mine, island = (next(r for r in table if r[0] == n) for n in (label, "Jamaica"))
+        rank = 1 + sum(r[1] > mine[1] for r in table if r[0] != "Jamaica")
+        few = " *" if mine[2] < 10 else ""
+        rows += (f'<tr><th scope="row">{LABELS[c]}</th><td>{mine[1]:.1f}{few}</td><td>{island[1]:.1f}</td><td>{rank}</td></tr>')
+        if c == "total":
+            total, whole = mine, island
+    diff = round(total[1], 1) - round(whole[1], 1)
+    against = f"{'above' if diff > 0 else 'below'} the {whole[1]:.1f} for Jamaica as a whole" if diff else "the same as Jamaica as a whole"
+    why = "" if alone else (f" Census figures are published by parish, not by police division, so this covers {'both' if len(area['members']) == 2 else 'all ' + str(len(area['members']))} "
+                            f"{escape(label)} divisions together.")
+    note = " * Fewer than 10 cases, so this rate can swing a lot." if "*" in rows else ""
+    return f"""
+<section class="jc-card" aria-labelledby="rate">
+  <div>
+    <h2 class="jc-h2" id="rate">{escape(label)} per 100,000 people</h2>
+    <p class="jc-sub">Allowing for population, {escape(label)} recorded {total[1]:.1f} serious crimes per 100,000 people from {data.period}, {against}.{why}</p>
+  </div>
+  <div class="jc-scroll"><table class="jc-t jc-div"><thead><tr><th scope="col">Crime</th><th scope="col">{escape(label)}</th><th scope="col">Jamaica</th><th scope="col">Rank of {len(data.areas)}</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <p class="jc-sub">Rank 1 is the highest rate. Based on {num(area["people"])} residents in <a href="{CENSUS}">STATIN’s 2022 census</a>. Visitors and commuters aren’t counted as residents.{note}</p>
+</section>
+"""
+
+
 def areas(data):
     """The list of divisions on the home page, with their totals."""
     items = ""
@@ -143,6 +194,7 @@ def home(data, html):
             f"Compare all {len(data.names)} police divisions with {data.prev}.")
     html = html.replace("<!--head-->", head(title, desc, "/", ""))
     html = html.replace("<!--divisions-->", areas(data))
+    html = html.replace('<div class="rates" data-draw="rates"></div>', f'<div class="rates" data-draw="rates">{rate_rows(data)}</div>')
     html = html.replace("<!--options-->", "".join(f'<option value="{slug(n)}">{escape(n)}</option>' for n in sorted(data.names)))
     html = html.replace("<!--header-->", partial("header", "")).replace("<!--footer-->", partial("footer", ""))
 
@@ -286,14 +338,14 @@ def division(data, name):
     <p class="jc-sub">{data.period}, against the same period of {data.prev}. Rank 1 is the division with the most out of {len(data.names)}. Percentages swing widely where counts are small.</p>
   </div>
   <div class="jc-scroll"><table class="jc-t jc-div"><thead><tr><th scope="col">Crime</th><th scope="col">{data.prev}</th><th scope="col">{data.curr}</th><th scope="col">Change</th><th scope="col">%</th><th scope="col">Rank</th></tr></thead><tbody>{rows}</tbody></table></div>
-  <p class="jc-sub">“People injured” counts shooting victims and isn’t part of the serious crimes total. These are counts, not rates, so divisions with more residents will usually rank higher.</p>
+  <p class="jc-sub">“People injured” counts shooting victims and isn’t part of the serious crimes total. These are counts, so divisions with more residents will usually rank higher.</p>
 </section>
 <section class="jc-card" aria-labelledby="chart">
   <h2 class="jc-h2" id="chart">Side by side</h2>
   <span class="jc-key"><span><i class="jc-old"></i>{data.prev}</span><span><i class="jc-new"></i>{data.curr}</span></span>
   <dl class="jc-bars">{bars}</dl>
 </section>
-</div>{together}
+</div>{rate_section(data, name)}{together}
 <section aria-labelledby="more">
   <h2 class="jc-h2" id="more">Other divisions</h2>
   {links(data.names, base, name)}
@@ -322,6 +374,15 @@ def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
     if Path(data_dir).resolve() != (source / "data").resolve():
         shutil.rmtree(out / "data")
         shutil.copytree(data_dir, out / "data")
+    with open(out / "data" / "rates.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["area", "population_2022", "crime", f"count_{data.prev}", f"count_{data.curr}", f"rate_{data.prev}", f"rate_{data.curr}"])
+        people = {a["area"]: a["people"] for a in data.areas}
+        people["Jamaica"] = sum(people.values())
+        for crime in ["total", *CRIMES]:
+            was = {n: (r, c) for n, r, c in data.rates(crime, 1)}
+            for n, r, c in data.rates(crime):
+                w.writerow([n, people[n], crime, was[n][1], c, f"{was[n][0]:.1f}", f"{r:.1f}"])
     (out / "index.html").write_text(home(data, template), encoding="utf-8")
     paths = ["/"]
     for name in data.names:
