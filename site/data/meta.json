@@ -1,0 +1,14 @@
+{
+  "source": "https://jcf.gov.jm/stats-2/",
+  "period_start": "2026-01-01",
+  "period_end": "2026-12-19",
+  "prev_year": 2025,
+  "curr_year": 2026,
+  "checked": "2026-12-23",
+  "murder_conflict": {
+    "year": 2025,
+    "table": 675,
+    "chart": 673
+  },
+  "warnings": []
+}

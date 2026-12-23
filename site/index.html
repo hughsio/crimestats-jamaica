@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jamaica serious crimes explorer</title>
+<meta name="description" content="Explore police figures on serious crime in Jamaica by division, crime and year. Unofficial, updated weekly.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 14V8h3v6zm4.5 0V2h3v12zM11 14V5h3v9z' fill='%232f6fb5'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/d3.min.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<p class="jc-error" id="error" role="alert" hidden>The figures could not be loaded. Try refreshing the page.</p>
+<main class="jc">
+<header>
+  <h1 class="jc-h1" id="title">Serious crimes in Jamaica, <span data-draw="curr">this year</span> against <span data-draw="prev">last year</span></h1>
+  <p class="jc-lead">Police recorded <b data-draw="cell" data-f="curr" data-c="total">—</b> serious crimes from <span data-draw="period">the year so far</span>, <b data-draw="cell" data-f="dir" data-c="total">—</b> from <b data-draw="cell" data-f="prev" data-c="total">—</b> in the same period of <span data-draw="prev">last year</span>. Murders went from <b data-draw="cell" data-f="prev" data-c="murder">—</b> to <b data-draw="cell" data-f="curr" data-c="murder">—</b>.</p>
+  <p class="jc-sub">An unofficial view of figures published by the <a href="https://jcf.gov.jm/stats-2/" target="_blank" rel="noopener">Jamaica Constabulary Force</a>. Figures can change as investigations continue.</p>
+</header>
+
+<section aria-labelledby="pick">
+  <h2 class="jc-h2" id="pick">Pick a crime to explore</h2>
+  <p class="jc-sub" style="margin-bottom:12px">Islandwide, <span data-draw="period">the year so far</span>. Change is against the same period of <span data-draw="prev">last year</span>.</p>
+  <div class="jc-kpis">
+    <button class="jc-kpi" type="button" id="k-total" data-crime="total" aria-pressed="true"><span class="k">All serious crimes</span><b data-draw="kpi">—</b><small data-draw="kchg">—</small></button>
+    <button class="jc-kpi" type="button" id="k-murder" data-crime="murder" aria-pressed="false"><span class="k">Murder</span><b data-draw="kpi">—</b><small data-draw="kchg">—</small></button>
+    <button class="jc-kpi" type="button" id="k-shooting" data-crime="shooting" aria-pressed="false"><span class="k">Shooting</span><b data-draw="kpi">—</b><small data-draw="kchg">—</small></button>
+    <button class="jc-kpi" type="button" id="k-rape" data-crime="rape" aria-pressed="false"><span class="k">Rape</span><b data-draw="kpi">—</b><small data-draw="kchg">—</small></button>
+    <button class="jc-kpi" type="button" id="k-robbery" data-crime="robbery" aria-pressed="false"><span class="k">Robbery</span><b data-draw="kpi">—</b><small data-draw="kchg">—</small></button>
+    <button class="jc-kpi" type="button" id="k-breakin" data-crime="breakin" aria-pressed="false"><span class="k">Break-in</span><b data-draw="kpi">—</b><small data-draw="kchg">—</small></button>
+  </div>
+</section>
+
+<div class="jc-two">
+<section class="jc-card" id="divisions">
+  <div>
+    <h2 class="jc-h2" id="div-h"><span data-draw="crimename">—</span> by police division</h2>
+    <p class="jc-sub"><span data-draw="sum" data-f="fewer">—</span> divisions recorded fewer than in <span data-draw="prev">last year</span>, <span data-draw="sum" data-f="more">—</span> recorded more and <span data-draw="sum" data-f="same">—</span> had no change. Tap a division for its profile.</p>
+  </div>
+  <div class="jc-bar">
+    <label for="sort">Sort by</label>
+    <select class="dash-select" id="sort"><option value="now">Most this year</option><option value="up">Biggest rise</option><option value="down">Biggest fall</option><option value="name">Name</option></select>
+    <span class="jc-key"><span><i class="jc-old"></i><span data-draw="prev">last year</span></span><span><i class="jc-new"></i><span data-draw="curr">this year</span></span></span>
+  </div>
+  <div class="jc-plot" data-draw="dumbbell" style="min-height:600px"></div>
+</section>
+
+<section class="jc-card" id="profile">
+  <div>
+    <h2 class="jc-h2" id="prof-h">Division profile</h2>
+    <p class="jc-sub" data-prof="all">The whole island. Choose a division here or in the chart to see its own numbers.</p>
+    <p class="jc-sub" data-prof="one" hidden><span data-draw="pcell" data-f="share">—</span>% of the island’s serious crimes in <span data-draw="curr">this year</span>, ranked <span data-draw="pcell" data-f="rank">—</span> of <span data-draw="count">—</span> by number recorded.</p>
+  </div>
+  <select class="dash-select" data-draw="divsel" aria-label="Division"></select>
+  <div class="jc-plot" data-draw="profile" style="min-height:330px"></div>
+  <p class="jc-sub">“People injured” counts shooting victims and isn’t part of the serious crimes total.</p>
+</section>
+</div>
+
+<section class="jc-card" id="heatmap">
+  <div>
+    <h2 class="jc-h2" id="heat-h">Where each crime rose or fell</h2>
+    <p class="jc-sub">Green is a fall from <span data-draw="prev">last year</span> and red a rise. Percentages swing widely where counts are small, so switch to the change in count before comparing divisions.</p>
+  </div>
+  <div class="jc-seg" role="group" aria-label="Show change as"><button type="button" data-mode="pct" aria-pressed="true">% change</button><button type="button" data-mode="change" aria-pressed="false">Change in count</button></div>
+  <div class="jc-scroll">
+  <table class="jc-t"><thead><tr><th>Division</th><th>Murder</th><th>Shooting</th><th>Rape</th><th>Robbery</th><th>Break-in</th><th>All</th></tr></thead><tbody data-draw="heat"></tbody></table>
+  </div>
+</section>
+
+<section class="jc-card" id="history">
+  <div>
+    <h2 class="jc-h2" id="hist-h">Murders each year since 1962</h2>
+    <p class="jc-sub">The highest year was <span data-draw="hist" data-f="peakYear">—</span>, with <span data-draw="hist" data-f="peak">—</span> murders. The <span data-draw="hist" data-f="last">—</span> in <span data-draw="hist" data-f="lastYear">—</span> were the fewest since <span data-draw="hist" data-f="since">—</span>. The open circle is <span data-draw="curr">this year</span> up to <span data-draw="end">the latest report</span>, not a full year.</p>
+  </div>
+  <div class="jc-seg" role="group" aria-label="Years shown"><button type="button" data-range="1962" aria-pressed="true">Since 1962</button><button type="button" data-range="2001" aria-pressed="false">Since 2001</button></div>
+  <div class="jc-plot" data-draw="line" style="min-height:300px"></div>
+</section>
+
+<details class="jc-notes">
+  <summary>How to read these figures</summary>
+  <ul>
+    <li>All numbers are counts, not rates. A division with more residents will usually record more crime, and the police page gives no populations.</li>
+    <li>The serious crimes total adds murders, shooting incidents, rapes, robberies and break-ins.</li>
+    <li data-draw="conflict" hidden></li>
+    <li>The figures are read from the police page once a week. Last checked <span data-draw="checked">—</span>.</li>
+  </ul>
+</details>
+
+<section aria-labelledby="get">
+  <h2 class="jc-h2" id="get">Use the data</h2>
+  <p class="jc-sub"><a href="data/divisions.csv" download>Division figures (CSV)</a> · <a href="data/murders.csv" download>Murders by year (CSV)</a></p>
+</section>
+</main>
+</body>
+</html>

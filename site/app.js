@@ -1,0 +1,209 @@
+// Loads the CSV files the scraper writes and draws the page. Needs d3 v7.
+const S = {crime: 'total', div: 'All divisions', mode: 'pct', sort: 'now', range: 1962};
+S.names = {total: 'All serious crimes', murder: 'Murder', shooting: 'Shooting', injured: 'People injured', rape: 'Rape', robbery: 'Robbery', breakin: 'Break-in'};
+S.sign = (v, p) => v === null ? 'n/a' : (v > 0 ? '+' : v < 0 ? '−' : '') + (p ? Math.abs(v).toFixed(1) + '%' : S.fmt(Math.abs(v)));
+S.cls = v => v < 0 ? 'jc-good' : v > 0 ? 'jc-bad' : '';
+S.col = v => v < 0 ? 'var(--ok)' : v > 0 ? 'var(--bad)' : 'var(--text-secondary)';
+
+// Each data-draw="name" element is filled by the function registered under that name.
+const drawings = {};
+const define = (name, fn) => { drawings[name] = fn; };
+const draw = name => document.querySelectorAll(`[data-draw="${name}"]`).forEach(drawings[name]);
+
+let meta, divisions, murders, long, direction, record;
+const date = (iso, year) => d3.utcFormat(year ? '%B %-d, %Y' : '%B %-d')(new Date(iso + 'T00:00:00Z'));
+S.get = (d, c) => long.find(r => r.division === d && r.crime === c);
+S.tip = el => {
+  const t = document.createElement('div'); t.className = 'jc-tip'; t.hidden = true; el.append(t);
+  return {
+    show(x, y, s) {
+      t.textContent = s; t.hidden = false;
+      const w = t.offsetWidth, h = t.offsetHeight;
+      t.style.left = Math.max(0, Math.min(el.clientWidth - w, x - w / 2)) + 'px';
+      t.style.top = (y - h - 12 < 0 ? y + 16 : y - h - 12) + 'px';
+    },
+    hide() { t.hidden = true; },
+  };
+};
+S.pick = d => {
+  S.div = d;
+  document.querySelectorAll('[data-prof]').forEach(p => { p.hidden = (p.dataset.prof === 'all') !== (d === 'All divisions'); });
+  ['divsel', 'pcell', 'profile', 'dumbbell', 'heat'].forEach(draw);
+};
+
+// Change, share of the island and rank, for every division and crime. Percent change is null when last year had none.
+function compare(rows) {
+  const out = [], pct = (a, b) => b ? Math.sign(a) * Math.round(1000 * Math.abs(a) / b) / 10 : a ? null : 0;
+  for (const crime of Object.keys(S.names)) {
+    const list = rows.map(r => ({division: r.division, prev: +r[crime + '_prev'], curr: +r[crime + '_curr']}));
+    const all = {division: 'All divisions', prev: d3.sum(list, r => r.prev), curr: d3.sum(list, r => r.curr)};
+    for (const r of [all, ...list]) {
+      const change = r.curr - r.prev;
+      out.push({...r, crime, change, pct: pct(change, r.prev), share: all.curr ? 100 * r.curr / all.curr : 0,
+        rank: r === all ? null : 1 + list.filter(o => o.curr > r.curr).length});
+    }
+  }
+  return out;
+}
+
+define('prev', el => { el.textContent = meta.prev_year; });
+define('curr', el => { el.textContent = meta.curr_year; });
+define('period', el => { el.textContent = `${date(meta.period_start)} to ${date(meta.period_end, true)}`; });
+define('end', el => { el.textContent = date(meta.period_end); });
+define('checked', el => { el.textContent = date(meta.checked, true); });
+define('count', el => { el.textContent = divisions.length; });
+define('conflict', el => {
+  const c = meta.murder_conflict; el.hidden = !c;
+  if (c) el.textContent = `The police page gives two figures for murders in ${c.year}: ${S.fmt(c.table)} in its table and ${S.fmt(c.chart)} in its chart. This page uses the table.`;
+});
+
+define('cell', el => {
+  const r = S.get('All divisions', el.dataset.c), f = el.dataset.f;
+  if (f === 'dir') {
+    const n = document.createElement('span'); n.textContent = S.sign(r.pct && Math.abs(r.pct), 1).replace('+', '');
+    el.replaceChildren(r.change < 0 ? 'down ' : 'up ', n);
+  } else { el.textContent = S.fmt(r[f]); }
+});
+define('kpi', el => {
+  const c = el.closest('[data-crime]').dataset.crime;
+  el.textContent = S.fmt(S.get('All divisions', c).curr);
+});
+define('kchg', el => {
+  const c = el.closest('[data-crime]').dataset.crime, r = S.get('All divisions', c);
+  const a = document.createElement('span'); a.textContent = S.sign(r.pct, 1); a.className = S.cls(r.pct);
+  const b = document.createElement('span'); b.textContent = S.fmt(r.prev);
+  el.replaceChildren(a, ' from ', b);
+});
+define('crimename', el => { el.textContent = S.names[S.crime]; });
+define('sum', el => {
+  const f = el.dataset.f; el.textContent = direction.find(r => r.crime === S.crime)[f];
+});
+define('hist', el => {
+  const f = el.dataset.f, v = record[f];
+  el.textContent = /peak$|last$/.test(f) ? S.fmt(v) : v;
+});
+define('divsel', el => {
+  el.replaceChildren(...['All divisions', ...divisions.map(r => r.division)].map(d => new Option(d, d)));
+  el.value = S.div; el.onchange = () => S.pick(el.value);
+});
+define('pcell', el => {
+  const f = el.dataset.f, r = S.get(S.div, 'total');
+  if (r[f] === null) return;
+  el.textContent = f === 'share' ? r[f].toFixed(1) : r[f];
+});
+
+define('dumbbell', el => {
+  const rows = long.filter(r => r.crime === S.crime && r.division !== 'All divisions');
+  rows.sort({now: (a, b) => b.curr - a.curr, up: (a, b) => b.change - a.change, down: (a, b) => a.change - b.change, name: (a, b) => d3.ascending(a.division, b.division)}[S.sort]);
+  el.replaceChildren();
+  const W = el.clientWidth, rh = 30, top = 22, H = top + rh * rows.length;
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+    .attr('aria-label', S.names[S.crime] + ' in each police division, ' + meta.prev_year + ' and ' + meta.curr_year + '. ' + rows.map(r => `${r.division} ${r.prev} to ${r.curr}`).join(', '));
+  const names = svg.append('g').selectAll('text').data(rows).join('text').attr('class', 's').attr('y', (d, i) => top + rh * (i + .5)).attr('dy', '.35em').text(d => d.division)
+    .style('font-weight', d => d.division === S.div ? 600 : 400);
+  const L = d3.max(names.nodes(), n => n.getComputedTextLength()) + 14, R = 54;
+  const x = d3.scaleLinear([0, d3.max(rows, r => Math.max(r.prev, r.curr))], [L, W - R - 10]).nice(4);
+  const ticks = x.ticks(W < 460 ? 3 : 5).filter(Number.isInteger);
+  const g = svg.insert('g', 'g');
+  g.selectAll('rect').data(rows.filter(r => r.division === S.div)).join('rect').attr('x', -6).attr('width', W + 12).attr('y', d => top + rh * rows.indexOf(d)).attr('height', rh).attr('rx', 4).style('fill', 'var(--line)').style('opacity', .6);
+  g.selectAll('line').data(ticks).join('line').attr('x1', x).attr('x2', x).attr('y1', top - 4).attr('y2', H).style('stroke', 'var(--chart-grid)');
+  svg.append('g').selectAll('text').data(ticks).join('text').attr('x', x).attr('y', 10).attr('text-anchor', 'middle').text(S.fmt);
+  svg.append('text').attr('x', W).attr('y', 10).attr('text-anchor', 'end').text('Change');
+  const row = svg.append('g').selectAll('g').data(rows).join('g').attr('transform', (d, i) => `translate(0,${top + rh * (i + .5)})`).style('cursor', 'pointer');
+  row.append('line').attr('x1', d => x(d.prev)).attr('x2', d => x(d.curr)).style('stroke', d => S.col(d.change)).style('stroke-width', 3).style('opacity', .45);
+  row.append('circle').attr('cx', d => x(d.prev)).attr('r', 5).style('fill', 'var(--chart-muted)');
+  row.append('circle').attr('cx', d => x(d.curr)).attr('r', 6).style('fill', 'var(--series)').style('stroke', 'var(--panel)').style('stroke-width', 1.5);
+  row.append('text').attr('x', W).attr('text-anchor', 'end').attr('dy', '.35em').style('fill', d => S.col(d.change)).text(d => S.sign(d.change) || '0');
+  const tip = S.tip(el);
+  row.append('rect').attr('x', 0).attr('y', -rh / 2).attr('width', W).attr('height', rh).style('fill', 'transparent')
+    .on('pointerenter pointermove', (e, d) => { const [px] = d3.pointer(e, el); tip.show(px, top + rh * (rows.indexOf(d) + .5), `${d.division}\n${meta.prev_year}: ${S.fmt(d.prev)}\n${meta.curr_year}: ${S.fmt(d.curr)}\nChange: ${S.sign(d.change)} (${S.sign(d.pct, 1)})`); })
+    .on('pointerleave', () => tip.hide()).on('click', (e, d) => S.pick(d.division === S.div ? 'All divisions' : d.division));
+});
+
+define('profile', el => {
+  const rows = ['murder', 'shooting', 'injured', 'rape', 'robbery', 'breakin'].map(c => S.get(S.div, c));
+  el.replaceChildren();
+  const W = el.clientWidth, rh = 55, H = rh * rows.length, x = d3.scaleLinear([0, d3.max(rows, r => Math.max(r.prev, r.curr))], [0, W - 48]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img')
+    .attr('aria-label', S.div + ': ' + rows.map(r => `${S.names[r.crime]} ${r.prev} in ${meta.prev_year}, ${r.curr} in ${meta.curr_year}`).join('; '));
+  const g = svg.selectAll('g').data(rows).join('g').attr('transform', (d, i) => `translate(0,${rh * i})`);
+  g.append('text').attr('class', 's').attr('y', 12).text(d => S.names[d.crime]);
+  g.append('text').attr('x', W).attr('y', 12).attr('text-anchor', 'end').style('fill', d => S.col(d.change)).text(d => S.sign(d.pct, 1));
+  [['prev', 18, 'var(--chart-muted)'], ['curr', 32, 'var(--series)']].forEach(([k, y, c]) => {
+    g.append('rect').attr('y', y).attr('height', 12).attr('rx', 2).attr('width', d => Math.max(1, x(d[k]))).style('fill', c);
+    g.append('text').attr('x', d => x(d[k]) + 6).attr('y', y + 10).text(d => S.fmt(d[k]));
+  });
+  const tip = S.tip(el);
+  g.append('rect').attr('width', W).attr('height', rh).style('fill', 'transparent')
+    .on('pointerenter pointermove', (e, d) => { const [px, py] = d3.pointer(e, el); tip.show(px, py, `${S.names[d.crime]}, ${S.div}\n${meta.prev_year}: ${S.fmt(d.prev)}\n${meta.curr_year}: ${S.fmt(d.curr)}\nChange: ${S.sign(d.change)}`); }).on('pointerleave', () => tip.hide());
+});
+
+define('heat', el => {
+  const cs = ['murder', 'shooting', 'rape', 'robbery', 'breakin', 'total'], all = long, m = S.mode;
+  const divs = ['All divisions', ...all.filter(r => r.crime === 'total' && r.division !== 'All divisions').sort((a, b) => (a[m] ?? 1e9) - (b[m] ?? 1e9)).map(r => r.division)];
+  const cap = m === 'pct' ? 75 : 60;
+  el.replaceChildren(...divs.map(d => {
+    const tr = document.createElement('tr'); if (d === S.div) tr.dataset.on = ''; tr.onclick = () => S.pick(d);
+    const th = document.createElement('th'); th.scope = 'row'; th.textContent = d; tr.append(th);
+    for (const c of cs) {
+      const r = S.get(d, c), td = document.createElement('td'), v = r[m];
+      td.textContent = S.sign(v, m === 'pct') || '0';
+      const a = Math.round(8 + 52 * Math.min(1, Math.abs(v) / cap));
+      if (v) td.style.background = `color-mix(in srgb, ${S.col(v)} ${a}%, transparent)`;
+      tr.append(td);
+    }
+    return tr;
+  }));
+});
+
+define('line', el => {
+  const rows = murders.map(r => ({y: +r.year, n: +r.murders})).filter(r => r.y >= S.range && r.y < meta.curr_year);
+  const now = {y: meta.curr_year, n: S.get('All divisions', 'murder').curr, part: true}, pts = [...rows, now];
+  el.replaceChildren();
+  const W = el.clientWidth, H = 300, L = 42, R = 26, T = 22, B = 26;
+  const x = d3.scaleLinear([rows[0].y, now.y], [L, W - R]), y = d3.scaleLinear([0, d3.max(rows, r => r.n)], [H - B, T]).nice();
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', `Murders each year from ${rows[0].y} to ${rows.at(-1).y}, and ${now.y} to ${date(meta.period_end)}. ` + pts.map(r => `${r.y}: ${r.n}`).join(', '));
+  y.ticks(5).forEach(t => { svg.append('line').attr('x1', L).attr('x2', W - R).attr('y1', y(t)).attr('y2', y(t)).style('stroke', t ? 'var(--chart-grid)' : 'var(--chart-axis)'); svg.append('text').attr('x', L - 6).attr('y', y(t)).attr('dy', '.35em').attr('text-anchor', 'end').text(S.fmt(t)); });
+  x.ticks(W < 500 ? 5 : 9).filter(Number.isInteger).forEach(t => svg.append('text').attr('x', x(t)).attr('y', H - 6).attr('text-anchor', 'middle').text(t));
+  const ln = d3.line(r => x(r.y), r => y(r.n));
+  svg.append('path').attr('d', ln(rows)).style('fill', 'none').style('stroke', 'var(--series)').style('stroke-width', 2.25).style('stroke-linejoin', 'round');
+  svg.append('path').attr('d', ln(pts.slice(-2))).style('fill', 'none').style('stroke', 'var(--series)').style('stroke-width', 1.5).style('stroke-dasharray', '3 3');
+  const top = rows.reduce((a, b) => b.n > a.n ? b : a);
+  svg.append('circle').attr('cx', x(top.y)).attr('cy', y(top.n)).attr('r', 4).style('fill', 'var(--series)');
+  svg.append('text').attr('class', 's').attr('x', x(top.y)).attr('y', y(top.n) - 9).attr('text-anchor', 'middle').text(`${S.fmt(top.n)} in ${top.y}`);
+  svg.append('circle').attr('cx', x(now.y)).attr('cy', y(now.n)).attr('r', 4.5).style('fill', 'var(--panel)').style('stroke', 'var(--series)').style('stroke-width', 2);
+  svg.append('text').attr('class', 's').attr('x', x(now.y)).attr('y', y(now.n) + (y(now.n) > H - B - 24 ? -12 : 20)).attr('text-anchor', 'middle').text(S.fmt(now.n));
+  const dot = svg.append('circle').attr('r', 5).style('fill', 'var(--fg)').style('display', 'none'), tip = S.tip(el);
+  svg.append('rect').attr('width', W).attr('height', H).style('fill', 'transparent').style('touch-action', 'pan-y')
+    .on('pointerdown pointermove', e => { const yr = x.invert(d3.pointer(e, el)[0]), r = d3.least(pts, p => Math.abs(p.y - yr));
+      dot.style('display', null).attr('cx', x(r.y)).attr('cy', y(r.n)); tip.show(x(r.y), y(r.n), `${r.y}${r.part ? ' to ' + date(meta.period_end) : ''}\n${S.fmt(r.n)} murders`); })
+    .on('pointerleave', () => { tip.hide(); dot.style('display', 'none'); });
+});
+
+const press = (attr, key, val, names) => document.querySelectorAll(`[${attr}]`).forEach(b => b.addEventListener('click', () => {
+  S[key] = val(b.getAttribute(attr));
+  document.querySelectorAll(`[${attr}]`).forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+  names.forEach(n => draw(n));
+}));
+press('data-crime', 'crime', String, ['crimename', 'sum', 'dumbbell']);
+press('data-mode', 'mode', String, ['heat']);
+press('data-range', 'range', Number, ['line']);
+document.querySelectorAll('#sort').forEach(s => s.addEventListener('change', () => { S.sort = s.value; draw('dumbbell'); }));
+
+async function start() {
+  S.fmt = d3.format(',');
+  const opt = {cache: 'no-cache'};
+  [meta, divisions, murders] = await Promise.all([d3.json('data/meta.json', opt), d3.csv('data/divisions.csv', opt), d3.csv('data/murders.csv', opt)]);
+  long = compare(divisions);
+  direction = Object.keys(S.names).map(crime => {
+    const d = long.filter(r => r.crime === crime && r.division !== 'All divisions');
+    return {crime, fewer: d.filter(r => r.change < 0).length, more: d.filter(r => r.change > 0).length, same: d.filter(r => r.change === 0).length};
+  });
+  const m = murders.map(r => ({y: +r.year, n: +r.murders})).filter(r => r.y < meta.curr_year);
+  const top = d3.greatest(m, r => r.n), last = m.at(-1), low = m.filter(r => r.y < last.y && r.n <= last.n).pop();
+  record = {peakYear: top.y, peak: top.n, lastYear: last.y, last: last.n, since: low ? low.y : m[0].y};
+  Object.keys(drawings).forEach(draw);
+  let width = innerWidth;
+  addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; ['dumbbell', 'profile', 'line'].forEach(draw); } });
+}
+start().catch(e => { console.error(e); document.getElementById('error').hidden = false; });

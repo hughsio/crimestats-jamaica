@@ -1,0 +1,64 @@
+name: Update and publish
+
+on:
+  schedule:
+    - cron: "17 13 * * 3"   # Wednesdays, 8:17 am in Jamaica
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      allow_mismatch:
+        description: Publish even if the police totals don't add up
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Test the scraper
+        run: python -m unittest discover -s tests
+      - name: Read the police page
+        if: github.event_name != 'push'
+        env:
+          EXTRA: ${{ inputs.allow_mismatch && '--allow-mismatch' || '' }}
+        run: python scrape.py $EXTRA
+      - name: Save the figures
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data
+          git diff --cached --quiet || git commit -m "Update figures"
+          git push origin HEAD:main
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
