@@ -29,7 +29,7 @@ class BuildTest(unittest.TestCase):
 
     def test_home_has_figures(self):
         html, text = self.text("")
-        self.assertIn("Police recorded 2,732 serious crimes from January 1 to December 19, 2026, down 21.6% from 3,483", text)
+        self.assertIn("Police recorded 2,732 serious crimes across the island from January 1 to December 19, 2026, down 21.6% from 3,483", text)
         self.assertIn("<title>Jamaica Crime Statistics 2026: Murders and Crime by Division</title>", html)
         self.assertIn("The 675 in 2025 were the fewest since 1993", text)
         self.assertNotIn("<!--", html)
@@ -48,10 +48,25 @@ class BuildTest(unittest.TestCase):
         for p in self.paths:
             html, _ = self.text(p.strip("/"))
             titles.add(re.search("<title>(.*?)</title>", html)[1])
-            for href in re.findall(r'(?:href|src)="(?!https?:|data:|#)([^"]+)"', html):
+            for href in re.findall(r'(?:href|src)="(?!https?:|data:|mailto:|tel:|#)([^"#]+)', html):
                 target = (self.out / p.strip("/") / href).resolve()
                 self.assertTrue((target / "index.html").exists() if target.is_dir() else target.exists(), (p, href))
         self.assertEqual(len(titles), 20)
+
+    def test_contact_and_footer_on_every_page(self):
+        for p in self.paths:
+            html, _ = self.text(p.strip("/"))
+            for part in ("mailto:hi@jamaicacrimestats.com", "https://jcf.gov.jm/", "https://jis.gov.jm/", "https://www.jdfweb.com/"):
+                self.assertIn(part, html)
+            self.assertNotIn("{base}", html)
+
+    def test_map_parishes_cover_every_division(self):
+        html, _ = self.text("")
+        parishes = re.findall(r'data-parish="([^"]+)"', html)
+        self.assertEqual(len(parishes), 14)
+        data = build.Data(Path(self.tmp.name) / "data")
+        for name in data.names:
+            self.assertEqual(sum(name == p or name.startswith(p + " ") for p in parishes), 1, name)
 
     def test_sitemap(self):
         locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]

@@ -11,6 +11,7 @@ import json
 import re
 import shutil
 from html import escape
+from urllib.parse import quote
 from pathlib import Path
 
 SITE_URL = "https://www.jamaicacrimestats.com"
@@ -111,8 +112,22 @@ def head(title, description, path, base):
 <meta property="og:image" content="{SITE_URL}/preview.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jamaica crime statistics, with a line of murders per year since 1962">
+<meta property="og:image:alt" content="Jamaica crime statistics, with a map of the parishes">
 <meta name="twitter:card" content="summary_large_image">"""
+
+
+def partial(name, base):
+    return (ROOT / "site" / f"_{name}.html").read_text(encoding="utf-8").replace("{base}", base or "./").strip()
+
+
+def areas(data):
+    """The list of divisions on the home page, with their totals."""
+    items = ""
+    for n in sorted(data.names):
+        now, was = data.pair(n, "total")
+        items += (f'<li><a href="divisions/{slug(n)}/"><span>{escape(n)}</span><b>{num(now)}</b>'
+                  f'<small{tone(now - was)}>{signed(percent(now, was))}</small></a></li>')
+    return f'<ul class="areas">{items}</ul>'
 
 
 def links(names, base, skip=None):
@@ -127,7 +142,9 @@ def home(data, html):
     desc = (f"{num(total)} serious crimes and {num(m_now)} murders in Jamaica from {data.period}. "
             f"Compare all {len(data.names)} police divisions with {data.prev}.")
     html = html.replace("<!--head-->", head(title, desc, "/", ""))
-    html = html.replace("<!--divisions-->", links(data.names, ""))
+    html = html.replace("<!--divisions-->", areas(data))
+    html = html.replace("<!--options-->", "".join(f'<option value="{slug(n)}">{escape(n)}</option>' for n in sorted(data.names)))
+    html = html.replace("<!--header-->", partial("header", "")).replace("<!--footer-->", partial("footer", ""))
 
     hist, c = data.history(), data.meta["murder_conflict"]
     diffs = [data.pair(n, "total")[0] - data.pair(n, "total")[1] for n in data.names]
@@ -164,7 +181,8 @@ def home(data, html):
     if c:
         note = (f"The police page gives two figures for murders in {c['year']}: {num(c['table'])} in its table and "
                 f"{num(c['chart'])} in its chart. This page uses the table.")
-        html = html.replace('<li data-draw="conflict" hidden></li>', f'<li data-draw="conflict">{note}</li>')
+        html = html.replace('<div data-draw="conflictbox" hidden>', '<div data-draw="conflictbox">')
+        html = html.replace('<dd data-draw="conflict"></dd>', f'<dd data-draw="conflict">{note}</dd>')
     return html
 
 
@@ -236,23 +254,31 @@ def division(data, name):
   <p class="jc-sub">The police list {len(kin)} {escape(stem)} divisions; see also {others}. Together they recorded {num(now)} serious crimes, {compared(now, was, data.prev)}. Murders went from {m_was} to {m_now}.</p>
 </section>
 """
+    move = "" if total == before else f" ({signed(percent(total, before))} on {data.prev})" if before else ""
+    share = "https://wa.me/?text=" + quote(
+        f"{name}: {num(total)} serious crimes from {data.period}{move}. "
+        f"Murders: {murders[0]}, against {murders[1]} in the same period of {data.prev}. {SITE_URL}{path}")
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c3527">
 {head(title, desc, path, base)}
 {ICON}
 <link rel="stylesheet" href="{base}style.css">
 </head>
 <body>
-<main class="jc">
-<header>
+{partial("header", base)}
+<main id="main">
+<header class="hero small"><div class="wrap"><div class="hero-text">
   <p class="jc-crumb"><a href="{base}">All Jamaica</a> › {n}</p>
-  <h1 class="jc-h1">{n} crime statistics, {data.curr} against {data.prev}</h1>
-  <p class="jc-lead">{summary(data, name)}</p>
-  <p class="jc-sub">An unofficial view of figures published by the <a href="{data.meta['source']}" target="_blank" rel="noopener">Jamaica Constabulary Force</a>. Figures can change as investigations continue.</p>
-</header>
+  <h1>{n} crime statistics, {data.curr} against {data.prev}</h1>
+  <p class="hero-lead">{summary(data, name)}</p>
+  <p class="share"><a class="wa" href="{escape(share)}" target="_blank" rel="noopener">Share on WhatsApp</a></p>
+  <p class="source">Source: <a href="{data.meta['source']}">Jamaica Constabulary Force</a>. Figures can change as investigations continue.</p>
+</div></div></header>
+<div class="wrap jc">
 <div class="jc-two">
 <section class="jc-card" aria-labelledby="table">
   <div>
@@ -273,7 +299,9 @@ def division(data, name):
   {links(data.names, base, name)}
   <p class="jc-sub" style="margin-top:14px"><a href="{base}">Compare all divisions on the interactive page</a></p>
 </section>
+</div>
 </main>
+{partial("footer", base)}
 </body>
 </html>
 """
@@ -290,7 +318,7 @@ def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
     data = Data(data_dir)
     if out.exists():
         shutil.rmtree(out)
-    shutil.copytree(source, out)
+    shutil.copytree(source, out, ignore=shutil.ignore_patterns("_*.html"))
     if Path(data_dir).resolve() != (source / "data").resolve():
         shutil.rmtree(out / "data")
         shutil.copytree(data_dir, out / "data")

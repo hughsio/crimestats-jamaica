@@ -55,3 +55,9 @@ python3 -m http.server -d _site 8000       # then open http://localhost:8000
 
 They are counts, not rates per resident, and can change as investigations
 continue. Charts use [D3](https://d3js.org), included under its ISC licence.
+
+The parish map uses boundaries from [Natural Earth](https://www.naturalearthdata.com)
+(public domain). The fonts, Bricolage Grotesque and Atkinson Hyperlegible Next,
+are under the licences in `site/fonts/LICENSE.txt`.
+
+`site/_header.html` and `site/_footer.html` are shared by every page.

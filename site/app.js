@@ -52,8 +52,9 @@ define('period', el => { el.textContent = `${date(meta.period_start)} to ${date(
 define('end', el => { el.textContent = date(meta.period_end); });
 define('checked', el => { el.textContent = date(meta.checked, true); });
 define('count', el => { el.textContent = divisions.length; });
+define('conflictbox', el => { el.hidden = !meta.murder_conflict; });
 define('conflict', el => {
-  const c = meta.murder_conflict; el.hidden = !c;
+  const c = meta.murder_conflict;
   if (c) el.textContent = `The police page gives two figures for murders in ${c.year}: ${S.fmt(c.table)} in its table and ${S.fmt(c.chart)} in its chart. This page uses the table.`;
 });
 
@@ -196,6 +197,64 @@ press('data-mode', 'mode', String, ['heat']);
 press('data-range', 'range', Number, ['line']);
 document.querySelectorAll('#sort').forEach(s => s.addEventListener('change', () => { S.sort = s.value; draw('dumbbell'); }));
 
+// ---- Parish map and area finder
+S.map = {crime: 'total', parish: null, hover: null};
+S.plural = {total: 'serious crimes', murder: 'murders', shooting: 'shootings', rape: 'rapes', robbery: 'robberies', breakin: 'break-ins'};
+S.members = parish => divisions.map(r => r.division).filter(d => d === parish || d.startsWith(parish + ' '));
+S.parish = parish => {
+  const rows = S.members(parish).map(d => S.get(d, S.map.crime));
+  const prev = d3.sum(rows, r => r.prev), curr = d3.sum(rows, r => r.curr), change = curr - prev;
+  return {prev, curr, change, pct: prev ? Math.round(1000 * Math.abs(change) / prev) / 10 : null};
+};
+function ring(name) {
+  // Drawn last so neighbouring parishes can't cover the outline.
+  const shape = [...document.querySelectorAll('.parish')].find(g => g.dataset.parish === name)?.querySelector('path');
+  document.querySelectorAll('.map .ring').forEach(p => p.setAttribute('d', shape ? shape.getAttribute('d') : ''));
+}
+function paintMap() {
+  ring(S.map.parish);
+  document.querySelectorAll('.parish').forEach(g => {
+    const p = S.parish(g.dataset.parish);
+    g.classList.toggle('fell', p.change < 0);
+    g.classList.toggle('rose', p.change > 0);
+    g.style.setProperty('--k', p.change ? Math.round((p.change > 0 ? 70 : 45) + (p.change > 0 ? 30 : 55) * Math.min(1, (p.pct ?? 50) / 50)) + '%' : '0%');
+    g.setAttribute('aria-pressed', String(g.dataset.parish === S.map.parish));
+    g.setAttribute('aria-label', `${g.dataset.parish}: ${p.curr} ${S.plural[S.map.crime]}, ${p.prev} in ${meta.prev_year}`);
+  });
+}
+define('readout', el => {
+  const name = S.map.hover || S.map.parish;
+  if (!name) { el.textContent = 'Tap a parish to see its numbers.'; return; }
+  const p = S.parish(name), b = document.createElement('b'), list = S.members(name);
+  b.textContent = name;
+  const how = p.change ? `${p.change < 0 ? 'down' : 'up'}${p.pct === null ? '' : ` ${p.pct.toFixed(1)}%`} from ${S.fmt(p.prev)}` : `the same as ${meta.prev_year}`;
+  const parts = [b, ` ${S.fmt(p.curr)} ${S.plural[S.map.crime]}, ${how}. `];
+  list.forEach((d, i) => {
+    const a = document.createElement('a'); a.href = `divisions/${slug(d)}/`;
+    a.textContent = list.length > 1 ? d.replace(name + ' ', '') : 'See the full page';
+    if (i) parts.push(', '); else if (list.length > 1) parts.push('Pages: ');
+    parts.push(a);
+  });
+  el.replaceChildren(...parts);
+});
+function setUpMap() {
+  document.querySelectorAll('.parish').forEach(g => {
+    const name = g.dataset.parish, choose = () => { S.map.parish = S.map.parish === name ? null : name; S.map.hover = null; paintMap(); draw('readout'); };
+    g.addEventListener('click', choose);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
+    g.addEventListener('focus', () => { if (g.matches(':focus-visible')) ring(name); });
+    g.addEventListener('blur', () => ring(S.map.parish));
+    g.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse' && !S.map.parish) { S.map.hover = name; draw('readout'); } });
+  });
+  const crime = document.getElementById('mapcrime');
+  if (crime) { S.map.crime = crime.value; crime.addEventListener('change', () => { S.map.crime = crime.value; paintMap(); draw('readout'); }); }
+  paintMap();
+}
+document.getElementById('finder')?.addEventListener('submit', e => {
+  e.preventDefault();
+  location.href = `divisions/${document.getElementById('area').value}/`;
+});
+
 async function start() {
   S.fmt = d3.format(',');
   const opt = {cache: 'no-cache'};
@@ -209,6 +268,7 @@ async function start() {
   const top = d3.greatest(m, r => r.n), last = m.at(-1), low = m.filter(r => r.y < last.y && r.n <= last.n).pop();
   record = {peakYear: top.y, peak: top.n, lastYear: last.y, last: last.n, since: low ? low.y : m[0].y};
   Object.keys(drawings).forEach(draw);
+  setUpMap();
   let width = innerWidth;
   addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; ['dumbbell', 'profile', 'line'].forEach(draw); } });
 }
