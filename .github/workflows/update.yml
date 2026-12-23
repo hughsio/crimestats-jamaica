@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Test the scraper
+      - name: Test
         run: python -m unittest discover -s tests
       - name: Read the police page
         if: github.event_name != 'push'
@@ -46,9 +46,11 @@ jobs:
           git add site/data
           git diff --cached --quiet || git commit -m "Update figures"
           git push origin HEAD:main
+      - name: Build the site
+        run: python build.py
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: _site
 
   publish:
     needs: update

@@ -1,0 +1,316 @@
+"""Build the finished site into _site/ from site/ and the saved figures.
+
+Writes the figures into the HTML so search engines and link previews can read
+them, adds a page for each police division, and adds a sitemap.
+Standard library only. Usage: python build.py [--data site/data] [--out _site]
+"""
+import argparse
+import csv
+import datetime as dt
+import json
+import re
+import shutil
+from html import escape
+from pathlib import Path
+
+SITE_URL = "https://www.jamaicacrimestats.com"
+ROOT = Path(__file__).resolve().parent
+ALL = "All divisions"
+# key: (label, plural used in sentences)
+CRIMES = {
+    "murder": ("Murder", "murders"), "shooting": ("Shooting", "shootings"), "rape": ("Rape", "rapes"),
+    "robbery": ("Robbery", "robberies"), "breakin": ("Break-in", "break-ins"),
+}
+LABELS = {"total": "All serious crimes", "injured": "People injured", **{k: v[0] for k, v in CRIMES.items()}}
+
+
+def slug(name):
+    """Must match slug() in site/app.js."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def num(n):
+    return f"{n:,}"
+
+
+def percent(now, before):
+    """Change in percent to one decimal, halves away from zero. None if there is nothing to compare with."""
+    d = now - before
+    if not before:
+        return None if d else 0.0
+    return (1 if d > 0 else -1) * int(1000 * abs(d) / before + 0.5) / 10 if d else 0.0
+
+
+def signed(p):
+    if p is None:
+        return "n/a"
+    return ("+" if p > 0 else "−" if p < 0 else "") + f"{abs(p):.1f}%"
+
+
+def tone(d):
+    return ' class="jc-good"' if d < 0 else ' class="jc-bad"' if d > 0 else ""
+
+
+def day(iso, year=False):
+    d = dt.date.fromisoformat(iso)
+    return f"{d:%B} {d.day}" + (f", {d.year}" if year else "")
+
+
+def join(items):
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def compared(now, before, year):
+    """'up 8.9% from 236 in the same period of 2025'"""
+    if now == before:
+        return f"the same number as in that period of {year}"
+    p = percent(now, before)
+    size = f" {abs(p):.1f}%" if p is not None else ""
+    return f"{'up' if now > before else 'down'}{size} from {num(before)} in the same period of {year}"
+
+
+class Data:
+    def __init__(self, folder):
+        folder = Path(folder)
+        self.meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        with open(folder / "divisions.csv", encoding="utf-8") as f:
+            self.rows = {r.pop("division"): {k: int(v) for k, v in r.items()} for r in csv.DictReader(f)}
+        with open(folder / "murders.csv", encoding="utf-8") as f:
+            self.murders = [(int(r["year"]), int(r["murders"])) for r in csv.DictReader(f)]
+        self.names = list(self.rows)
+        self.all = {k: sum(r[k] for r in self.rows.values()) for k in self.rows[self.names[0]]}
+        self.prev, self.curr = self.meta["prev_year"], self.meta["curr_year"]
+        self.period = f"{day(self.meta['period_start'])} to {day(self.meta['period_end'], True)}"
+
+    def pair(self, name, crime):
+        r = self.all if name == ALL else self.rows[name]
+        return r[f"{crime}_curr"], r[f"{crime}_prev"]
+
+    def rank(self, name, crime):
+        mine = self.pair(name, crime)[0]
+        return 1 + sum(self.pair(n, crime)[0] > mine for n in self.names)
+
+    def history(self):
+        years = [m for m in self.murders if m[0] < self.curr]
+        top, last = max(years, key=lambda m: m[1]), years[-1]
+        lower = [y for y, n in years if y < last[0] and n <= last[1]]
+        return {"peakYear": top[0], "peak": num(top[1]), "lastYear": last[0], "last": num(last[1]),
+                "since": lower[-1] if lower else years[0][0]}
+
+
+def head(title, description, path, base):
+    url, t, d = f"{SITE_URL}{path}", escape(title), escape(description)
+    return f"""<title>{t}</title>
+<meta name="description" content="{d}">
+<link rel="canonical" href="{url}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Jamaica Crime Stats">
+<meta property="og:title" content="{t}">
+<meta property="og:description" content="{d}">
+<meta property="og:url" content="{url}">
+<meta property="og:image" content="{SITE_URL}/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Jamaica crime statistics, with a line of murders per year since 1962">
+<meta name="twitter:card" content="summary_large_image">"""
+
+
+def links(names, base, skip=None):
+    items = "".join(f'<li><a href="{base}divisions/{slug(n)}/">{escape(n)}</a></li>' for n in names if n != skip)
+    return f'<ul class="jc-links">{items}</ul>'
+
+
+def home(data, html):
+    total, before = data.pair(ALL, "total")
+    m_now, m_before = data.pair(ALL, "murder")
+    title = f"Jamaica Crime Statistics {data.curr}: Murders and Crime by Division"
+    desc = (f"{num(total)} serious crimes and {num(m_now)} murders in Jamaica from {data.period}. "
+            f"Compare all {len(data.names)} police divisions with {data.prev}.")
+    html = html.replace("<!--head-->", head(title, desc, "/", ""))
+    html = html.replace("<!--divisions-->", links(data.names, ""))
+
+    hist, c = data.history(), data.meta["murder_conflict"]
+    diffs = [data.pair(n, "total")[0] - data.pair(n, "total")[1] for n in data.names]
+    counts = {"fewer": sum(d < 0 for d in diffs), "more": sum(d > 0 for d in diffs), "same": diffs.count(0)}
+
+    def cell(a):
+        now, was = data.pair(ALL, a["data-c"])
+        if a["data-f"] == "dir":
+            p = percent(now, was)
+            return f"{'down' if now < was else 'up'} " + (f"{abs(p):.1f}%" if p is not None else "n/a")
+        return num(now if a["data-f"] == "curr" else was)
+
+    simple = {
+        "prev": lambda a: data.prev, "curr": lambda a: data.curr, "period": lambda a: data.period,
+        "end": lambda a: day(data.meta["period_end"]), "checked": lambda a: day(data.meta["checked"], True),
+        "count": lambda a: len(data.names), "crimename": lambda a: LABELS["total"], "cell": cell,
+        "sum": lambda a: counts[a["data-f"]], "hist": lambda a: hist[a["data-f"]],
+    }
+
+    def fill(m):
+        a = dict(re.findall(r'([\w-]+)="([^"]*)"', m[1]))
+        f = simple.get(a["data-draw"])
+        return f"{m[1]}{f(a)}{m[4]}" if f else m[0]
+
+    html = re.sub(r'(<(\w+)\b[^>]*\bdata-draw="[\w]+"[^>]*>)([^<]*)(</\2>)', fill, html)
+
+    def card(m):
+        now, was = data.pair(ALL, m[2])
+        out = m[0].replace('<b data-draw="kpi">—</b>', f'<b data-draw="kpi">{num(now)}</b>')
+        return out.replace('<small data-draw="kchg">—</small>',
+                           f'<small data-draw="kchg"><span{tone(now - was)}>{signed(percent(now, was))}</span> from <span>{num(was)}</span></small>')
+
+    html = re.sub(r'(<button[^>]*data-crime="(\w+)".*?</button>)', card, html, flags=re.S)
+    if c:
+        note = (f"The police page gives two figures for murders in {c['year']}: {num(c['table'])} in its table and "
+                f"{num(c['chart'])} in its chart. This page uses the table.")
+        html = html.replace('<li data-draw="conflict" hidden></li>', f'<li data-draw="conflict">{note}</li>')
+    return html
+
+
+def summary(data, name):
+    """Plain sentences about one division."""
+    total, before = data.pair(name, "total")
+    out = [f"Police recorded <b>{num(total)}</b> serious crimes in the {escape(name)} division from {data.period}, "
+           f"{compared(total, before, data.prev)}."]
+    now, was = data.pair(name, "murder")
+    out.append(f"Murders {'rose' if now > was else 'fell'} from {was} to {now}." if now != was
+               else f"There were {now or 'no'} murders in both periods." if now != 1 else "There was 1 murder in each period.")
+    moves = {c: data.pair(name, c)[0] - data.pair(name, c)[1] for c in CRIMES}
+
+    def biggest(sign, word):
+        best = max(sign * d for d in moves.values())
+        if best <= 0:
+            return None
+        who = [c for c, d in moves.items() if sign * d == best]
+        if who == ["murder"]:
+            return f"That was the biggest {word} in number of any serious crime."
+        if len(who) == 1:
+            now, was = data.pair(name, who[0])
+            return f"The biggest {word} in number was in {CRIMES[who[0]][1]}, from {was} to {now}."
+        return f"The biggest {word}s in number were in " + join(
+            [f"{CRIMES[c][1]} ({data.pair(name, c)[1]} to {data.pair(name, c)[0]})" for c in who]) + "."
+
+    return " ".join(out + [s for s in sorted(filter(None, (biggest(1, "rise"), biggest(-1, "fall"))), key=lambda s: not s.startswith("That"))])
+
+
+def family(data, name):
+    """Divisions that share a parish name, such as St. Catherine North and South."""
+    stem = re.sub(r" (North|South|East|West|Central|Eastern|Western)$", "", name)
+    return stem, [n for n in data.names if n != stem and n.startswith(stem + " ")]
+
+
+def division(data, name):
+    base, path = "../../", f"/divisions/{slug(name)}/"
+    total, before = data.pair(name, "total")
+    murders = data.pair(name, "murder")
+    n = escape(name)
+    title = f"{name} Crime Statistics {data.curr}: Murders, Shootings, Robberies"
+    desc = (f"{name} division, {data.period}: serious crimes went from {num(before)} to {num(total)} and murders from "
+            f"{murders[1]} to {murders[0]}, compared with the same period of {data.prev}.")
+
+    order = [*CRIMES, "injured"]
+    top = max(max(data.pair(name, c)) for c in order) or 1
+    bars, rows = "", ""
+    for c in order:
+        now, was = data.pair(name, c)
+        bars += (f'<div><dt>{LABELS[c]}</dt>'
+                 f'<dd><i class="jc-old" style="width:{82 * was / top:.1f}%"></i>{num(was)}</dd>'
+                 f'<dd><i class="jc-new" style="width:{82 * now / top:.1f}%"></i>{num(now)}</dd></div>')
+    for c in ["total", *order]:
+        now, was = data.pair(name, c)
+        d = now - was
+        rows += (f"<tr><th scope=\"row\">{LABELS[c]}</th><td>{num(was)}</td><td>{num(now)}</td>"
+                 f"<td{tone(d)}>{'+' if d > 0 else '−' if d < 0 else ''}{num(abs(d))}</td>"
+                 f"<td{tone(d)}>{signed(percent(now, was))}</td><td>{data.rank(name, c)}</td></tr>")
+
+    stem, kin = family(data, name)
+    together = ""
+    if len(kin) > 1:
+        now, was = (sum(data.pair(k, "total")[i] for k in kin) for i in (0, 1))
+        m_now, m_was = (sum(data.pair(k, "murder")[i] for k in kin) for i in (0, 1))
+        others = join([f'<a href="{base}divisions/{slug(k)}/">{escape(k)}</a>' for k in kin if k != name])
+        together = f"""
+<section aria-labelledby="kin">
+  <h2 class="jc-h2" id="kin">All {escape(stem)} divisions together</h2>
+  <p class="jc-sub">The police list {len(kin)} {escape(stem)} divisions; see also {others}. Together they recorded {num(now)} serious crimes, {compared(now, was, data.prev)}. Murders went from {m_was} to {m_now}.</p>
+</section>
+"""
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+{head(title, desc, path, base)}
+{ICON}
+<link rel="stylesheet" href="{base}style.css">
+</head>
+<body>
+<main class="jc">
+<header>
+  <p class="jc-crumb"><a href="{base}">All Jamaica</a> › {n}</p>
+  <h1 class="jc-h1">{n} crime statistics, {data.curr} against {data.prev}</h1>
+  <p class="jc-lead">{summary(data, name)}</p>
+  <p class="jc-sub">An unofficial view of figures published by the <a href="{data.meta['source']}" target="_blank" rel="noopener">Jamaica Constabulary Force</a>. Figures can change as investigations continue.</p>
+</header>
+<div class="jc-two">
+<section class="jc-card" aria-labelledby="table">
+  <div>
+    <h2 class="jc-h2" id="table">{n} by type of crime</h2>
+    <p class="jc-sub">{data.period}, against the same period of {data.prev}. Rank 1 is the division with the most out of {len(data.names)}. Percentages swing widely where counts are small.</p>
+  </div>
+  <div class="jc-scroll"><table class="jc-t jc-div"><thead><tr><th scope="col">Crime</th><th scope="col">{data.prev}</th><th scope="col">{data.curr}</th><th scope="col">Change</th><th scope="col">%</th><th scope="col">Rank</th></tr></thead><tbody>{rows}</tbody></table></div>
+  <p class="jc-sub">“People injured” counts shooting victims and isn’t part of the serious crimes total. These are counts, not rates, so divisions with more residents will usually rank higher.</p>
+</section>
+<section class="jc-card" aria-labelledby="chart">
+  <h2 class="jc-h2" id="chart">Side by side</h2>
+  <span class="jc-key"><span><i class="jc-old"></i>{data.prev}</span><span><i class="jc-new"></i>{data.curr}</span></span>
+  <dl class="jc-bars">{bars}</dl>
+</section>
+</div>{together}
+<section aria-labelledby="more">
+  <h2 class="jc-h2" id="more">Other divisions</h2>
+  {links(data.names, base, name)}
+  <p class="jc-sub" style="margin-top:14px"><a href="{base}">Compare all divisions on the interactive page</a></p>
+</section>
+</main>
+</body>
+</html>
+"""
+
+
+ICON = ""
+
+
+def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
+    global ICON
+    out, source = Path(out), ROOT / "site"
+    template = (source / "index.html").read_text(encoding="utf-8")
+    ICON = re.search(r'<link rel="icon"[^\n]*', template)[0]
+    data = Data(data_dir)
+    if out.exists():
+        shutil.rmtree(out)
+    shutil.copytree(source, out)
+    if Path(data_dir).resolve() != (source / "data").resolve():
+        shutil.rmtree(out / "data")
+        shutil.copytree(data_dir, out / "data")
+    (out / "index.html").write_text(home(data, template), encoding="utf-8")
+    paths = ["/"]
+    for name in data.names:
+        folder = out / "divisions" / slug(name)
+        folder.mkdir(parents=True)
+        (folder / "index.html").write_text(division(data, name), encoding="utf-8")
+        paths.append(f"/divisions/{slug(name)}/")
+    urls = "".join(f"  <url><loc>{SITE_URL}{p}</loc><lastmod>{data.meta['checked']}</lastmod></url>\n" for p in paths)
+    (out / "sitemap.xml").write_text(
+        f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding="utf-8")
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n", encoding="utf-8")
+    return paths
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--data", default=ROOT / "site" / "data")
+    ap.add_argument("--out", default=ROOT / "_site")
+    a = ap.parse_args()
+    print(f"Built {len(build(a.data, a.out))} pages.")

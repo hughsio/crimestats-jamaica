@@ -34,7 +34,8 @@ a check fails, the site keeps its last good figures and the run shows the reason
 | Path | What it is |
 | --- | --- |
 | `scrape.py` | Reads the police page. Needs only Python 3. |
-| `site/` | The website: plain HTML, CSS and JavaScript, with no build step. |
+| `build.py` | Writes the finished site to `_site/`: the figures in the HTML, a page per division, and the sitemap. The site's address is set at the top. |
+| `site/` | The website's source: plain HTML, CSS and JavaScript. |
 | `site/data/divisions.csv` | Latest report. `curr` is this year to date, `prev` the same period last year. |
 | `site/data/murders.csv` | Murders per year since 1962. |
 | `site/data/history/` | One file per report, named by its end date. |
@@ -46,7 +47,8 @@ a check fails, the site keeps its last good figures and the run shows the reason
 ```sh
 python3 scrape.py                          # fetch the latest figures
 python3 -m unittest discover -s tests      # run the tests
-python3 -m http.server -d site 8000        # then open http://localhost:8000
+python3 build.py                           # build the site into _site
+python3 -m http.server -d _site 8000       # then open http://localhost:8000
 ```
 
 ## About the figures

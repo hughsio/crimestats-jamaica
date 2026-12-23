@@ -1,0 +1,67 @@
+import re
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import build  # noqa: E402
+import scrape  # noqa: E402
+
+PAGE = (ROOT / "tests" / "fixtures" / "page.html").read_text(encoding="utf-8")
+
+
+class BuildTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        root = Path(cls.tmp.name)
+        scrape.run(PAGE, root / "data")
+        cls.out = root / "out"
+        cls.paths = build.build(root / "data", cls.out)
+
+    def text(self, path):
+        html = (self.out / path / "index.html").read_text(encoding="utf-8")
+        return html, " ".join(re.sub(r"<[^>]+>", "", html).split())
+
+    def test_home_has_figures(self):
+        html, text = self.text("")
+        self.assertIn("Police recorded 2,732 serious crimes from January 1 to December 19, 2026, down 21.6% from 3,483", text)
+        self.assertIn("<title>Jamaica Crime Statistics 2026: Murders and Crime by Division</title>", html)
+        self.assertIn("The 675 in 2025 were the fewest since 1993", text)
+        self.assertNotIn("<!--", html)
+
+    def test_division_pages(self):
+        self.assertEqual(len(self.paths), 20)
+        html, text = self.text("divisions/st-james")
+        self.assertIn("257 serious crimes in the St. James division", text)
+        self.assertIn("up 8.9% from 236", text)
+        self.assertIn("Murders rose from 53 to 59.", text)
+        self.assertIn("break-ins, from 42 to 72", text)
+        self.assertIn("St. Catherine divisions together", self.text("divisions/st-catherine-north")[1])
+
+    def test_links_resolve_and_titles_differ(self):
+        titles = set()
+        for p in self.paths:
+            html, _ = self.text(p.strip("/"))
+            titles.add(re.search("<title>(.*?)</title>", html)[1])
+            for href in re.findall(r'(?:href|src)="(?!https?:|data:|#)([^"]+)"', html):
+                target = (self.out / p.strip("/") / href).resolve()
+                self.assertTrue((target / "index.html").exists() if target.is_dir() else target.exists(), (p, href))
+        self.assertEqual(len(titles), 20)
+
+    def test_sitemap(self):
+        locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]
+        self.assertEqual(locs, [build.SITE_URL + p for p in self.paths])
+
+    def test_nothing_last_year(self):
+        self.assertIsNone(build.percent(2, 0))
+        self.assertEqual(build.percent(11, 16), -31.3)
+        self.assertEqual(build.compared(2, 0, 2026), "up from 0 in the same period of 2026")
+
+
+if __name__ == "__main__":
+    unittest.main()

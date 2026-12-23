@@ -28,7 +28,7 @@ S.tip = el => {
 S.pick = d => {
   S.div = d;
   document.querySelectorAll('[data-prof]').forEach(p => { p.hidden = (p.dataset.prof === 'all') !== (d === 'All divisions'); });
-  ['divsel', 'pcell', 'profile', 'dumbbell', 'heat'].forEach(draw);
+  ['divsel', 'divlink', 'pcell', 'profile', 'dumbbell', 'heat'].forEach(draw);
 };
 
 // Change, share of the island and rank, for every division and crime. Percent change is null when last year had none.
@@ -85,6 +85,12 @@ define('hist', el => {
 define('divsel', el => {
   el.replaceChildren(...['All divisions', ...divisions.map(r => r.division)].map(d => new Option(d, d)));
   el.value = S.div; el.onchange = () => S.pick(el.value);
+});
+// Must match slug() in build.py.
+const slug = d => d.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+define('divlink', el => {
+  el.hidden = S.div === 'All divisions';
+  if (!el.hidden) { el.href = `divisions/${slug(S.div)}/`; el.textContent = `See the full ${S.div} page`; }
 });
 define('pcell', el => {
   const f = el.dataset.f, r = S.get(S.div, 'total');

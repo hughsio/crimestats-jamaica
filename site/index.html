@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jamaica serious crimes explorer</title>
-<meta name="description" content="Explore police figures on serious crime in Jamaica by division, crime and year. Unofficial, updated weekly.">
+<!--head-->
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2 14V8h3v6zm4.5 0V2h3v12zM11 14V5h3v9z' fill='%232f6fb5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 <script src="vendor/d3.min.js" defer></script>
@@ -53,6 +52,7 @@
     <p class="jc-sub" data-prof="one" hidden><span data-draw="pcell" data-f="share">—</span>% of the island’s serious crimes in <span data-draw="curr">this year</span>, ranked <span data-draw="pcell" data-f="rank">—</span> of <span data-draw="count">—</span> by number recorded.</p>
   </div>
   <select class="dash-select" data-draw="divsel" aria-label="Division"></select>
+  <p class="jc-sub"><a data-draw="divlink" href="#divisions-list" hidden>See the full page for this division</a></p>
   <div class="jc-plot" data-draw="profile" style="min-height:330px"></div>
   <p class="jc-sub">“People injured” counts shooting victims and isn’t part of the serious crimes total.</p>
 </section>
@@ -88,6 +88,10 @@
   </ul>
 </details>
 
+<section aria-labelledby="divisions-list">
+  <h2 class="jc-h2" id="divisions-list">Crime statistics by division</h2>
+  <!--divisions-->
+</section>
 <section aria-labelledby="get">
   <h2 class="jc-h2" id="get">Use the data</h2>
   <p class="jc-sub"><a href="data/divisions.csv" download>Division figures (CSV)</a> · <a href="data/murders.csv" download>Murders by year (CSV)</a></p>
