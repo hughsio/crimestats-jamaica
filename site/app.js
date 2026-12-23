@@ -261,7 +261,7 @@ define('readout', el => {
   }
   list.forEach((d, i) => {
     const a = document.createElement('a'); a.href = `divisions/${slug(d)}/`;
-    a.textContent = list.length > 1 ? d.replace(name + ' ', '') : 'See the full page';
+    a.textContent = list.length > 1 ? (S.map.by === 'rate' ? d : d.replace(name + ' ', '')) : 'See the full page';
     if (i) parts.push(', '); else if (list.length > 1) parts.push('Pages: ');
     parts.push(a);
   });
