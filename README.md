@@ -1,4 +1,8 @@
-# Jamaica Crime Stats
+<div align="center">
+
+# Jamaica Crime Statistics
+<p> Providing a comprehensive view of the Jamaica Constablary Force's raw data </p>
+</div>
 
 **[www.jamaicacrimestats.com](https://www.jamaicacrimestats.com)** makes Jamaica's
 official crime figures easy to explore, compare and share.
@@ -101,21 +105,9 @@ python3 -m http.server -d _site 8000       # open http://localhost:8000
 
 To fetch the latest figures first, run `python3 scrape.py`.
 
-## When an update fails
-
-The site stays online with its last good figures. Open the failed run under
-**Actions** to see the reason.
-
-| Message | What to do |
-| --- | --- |
-| The figures need a look before publishing | Compare them with the police page. If the mistake is theirs and you still want to publish, run the workflow with "Publish even if the police totals don't add up" ticked. |
-| Something was not found, or unexpected columns | The police page has probably changed. Update `scrape.py`. |
-| Could not load the page | Run the workflow again later. |
-| `population.csv` doesn't match the police divisions | A division was added or renamed. Update `site/data/population.csv`. |
-
 ## Roadmap
 
-Plans, not promises. The order may change with what people ask for.
+Here are my plans for the continued improvement of the site. The order may change with what people ask for.
 
 ### Done
 
@@ -138,18 +130,11 @@ Plans, not promises. The order may change with what people ask for.
 - [ ] **Context pages** on states of emergency, regional comparisons and research on what reduces crime
 - [ ] **Rates for single police divisions**, if official populations become available
 
-### Not planned
-
-- **Naming victims or suspects**
-- **Crime reports or tips.** Those belong with the police: call 119, or Crime Stop on 311.
-- **Safety scores or predictions.** The data can't support them.
-
 ## Help out
 
 Corrections and ideas are welcome.
 
 - **Found a wrong figure?** [Open an issue](https://github.com/hughsio/crimestats-jamaica/issues) or email [hi@jamaicacrimestats.com](mailto:hi@jamaicacrimestats.com) with the area, the crime and what the police page shows.
-- **Want to change the code?** Open an issue first for anything large, and run the tests before you send a pull request.
 
 ## Credits
 
