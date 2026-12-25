@@ -48,6 +48,10 @@ jobs:
           git push origin HEAD:main
       - name: Build the site
         run: python build.py
+      - name: Make the media kit images
+        run: |
+          pip install --quiet playwright==1.63.0
+          python media.py
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

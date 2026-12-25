@@ -14,6 +14,8 @@ from html import escape
 from urllib.parse import quote
 from pathlib import Path
 
+import media
+
 SITE_URL = "https://www.jamaicacrimestats.com"
 ROOT = Path(__file__).resolve().parent
 ALL = "All divisions"
@@ -103,6 +105,9 @@ class Data:
         out.append(("Jamaica", sum(o[1] for o in out), sum(o[2] for o in out)))
         return sorted(((n, 1e5 * c / p, c) for n, c, p in out), key=lambda o: -o[1])
 
+    def signed(self, now, was):
+        return signed(percent(now, was))
+
     def history(self):
         years = [m for m in self.murders if m[0] < self.curr]
         top, last = max(years, key=lambda m: m[1]), years[-1]
@@ -111,7 +116,7 @@ class Data:
                 "since": lower[-1] if lower else years[0][0]}
 
 
-def head(title, description, path, base):
+def head(title, description, path, base, image="/preview.png", alt="Jamaica crime statistics, with a map of the parishes"):
     url, t, d = f"{SITE_URL}{path}", escape(title), escape(description)
     return f"""<title>{t}</title>
 <meta name="description" content="{d}">
@@ -121,11 +126,18 @@ def head(title, description, path, base):
 <meta property="og:title" content="{t}">
 <meta property="og:description" content="{d}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{SITE_URL}/preview.png">
+<meta property="og:image" content="{SITE_URL}{image}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Jamaica crime statistics, with a map of the parishes">
+<meta property="og:image:alt" content="{escape(alt)}">
 <meta name="twitter:card" content="summary_large_image">"""
+
+
+def icons(base):
+    return f"""<link rel="icon" href="{base}favicon.ico" sizes="48x48">
+<link rel="icon" href="{base}favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{base}apple-touch-icon.png">
+<link rel="manifest" href="{base}site.webmanifest">"""
 
 
 def partial(name, base):
@@ -193,6 +205,7 @@ def home(data, html):
     desc = (f"{num(total)} serious crimes and {num(m_now)} murders in Jamaica from {data.period}. "
             f"Compare all {len(data.names)} police divisions with {data.prev}.")
     html = html.replace("<!--head-->", head(title, desc, "/", ""))
+    html = html.replace("<!--icons-->", icons(""))
     html = html.replace("<!--divisions-->", areas(data))
     html = html.replace('<div class="rates" data-draw="rates"></div>', f'<div class="rates" data-draw="rates">{rate_rows(data)}</div>')
     html = html.replace("<!--options-->", "".join(f'<option value="{slug(n)}">{escape(n)}</option>' for n in sorted(data.names)))
@@ -316,8 +329,8 @@ def division(data, name):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0c3527">
-{head(title, desc, path, base)}
-{ICON}
+{head(title, desc, path, base, f"/media/divisions/{slug(name)}.png", f"{name} serious crime figures")}
+{icons(base)}
 <link rel="stylesheet" href="{base}style.css">
 </head>
 <body>
@@ -327,7 +340,7 @@ def division(data, name):
   <p class="jc-crumb"><a href="{base}">All Jamaica</a> › {n}</p>
   <h1>{n} crime statistics, {data.curr} against {data.prev}</h1>
   <p class="hero-lead">{summary(data, name)}</p>
-  <p class="share"><a class="wa" href="{escape(share)}" target="_blank" rel="noopener">Share on WhatsApp</a></p>
+  <p class="share"><a class="wa" href="{escape(share)}" target="_blank" rel="noopener">Share on WhatsApp</a><a class="get" href="{base}media/divisions/{slug(name)}.png" download="{slug(name)}-crime-figures.png">Download as an image</a></p>
   <p class="source">Source: <a href="{data.meta['source']}">Jamaica Constabulary Force</a>. Figures can change as investigations continue.</p>
 </div></div></header>
 <div class="wrap jc">
@@ -359,14 +372,97 @@ def division(data, name):
 """
 
 
-ICON = ""
+def media_page(data, made):
+    base, kit = "../", "jamaica-crime-stats-media-kit.zip"
+    now, was = data.pair(ALL, "total")
+    m_now, m_was = data.pair(ALL, "murder")
+    cards = ""
+    for name, title, sub, _ in made:
+        link = f"{SITE_URL}/media/{name}.png"
+        code = f'<a href="{SITE_URL}"><img src="{link}" alt="{title}" style="max-width:100%"></a>'
+        cards += f"""<figure id="{name}">
+  <img src="{name}.png" width="1600" height="900" loading="lazy" alt="{escape(title)}. {escape(sub)}">
+  <figcaption><h3>{escape(title)}</h3>
+  <p class="acts"><a href="{name}.png" download>Download PNG</a><a href="{name}.svg" download>SVG</a><button type="button" data-copy="{escape(code)}">Copy embed code</button></p></figcaption>
+</figure>
+"""
+    marks = "".join(f"""<figure class="{'dark' if n == 'logo-on-dark' else ''}"><img src="{n}.png" alt="{label}" loading="lazy"><figcaption>{label}
+  <span class="acts"><a href="{n}.png" download>PNG</a><a href="{n}.svg" download>SVG</a></span></figcaption></figure>"""
+                    for n, label in (("logo-on-light", "Logo for light backgrounds"), ("logo-on-dark", "Logo for dark backgrounds"), ("logo-mark", "Icon")))
+    each = "".join(f'<li><a href="divisions/{slug(n)}.png" download="{slug(n)}-crime-figures.png">'
+                   f'<img src="divisions/{slug(n)}.png" width="1200" height="630" loading="lazy" alt="{escape(n)} serious crime figures"><span>{escape(n)}</span></a></li>' for n in sorted(data.names))
+    credit = "Source: Jamaica Constabulary Force, via jamaicacrimestats.com"
+    about = ("Jamaica Crime Stats (jamaicacrimestats.com) is a free, independent website that makes the Jamaica Constabulary Force’s "
+             "published crime figures easy to explore, compare and share. It covers all 19 police divisions and checks for new figures every week.")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c3527">
+{head("Media Kit: Jamaica Crime Charts, Data and Logos", "Free charts, division images, data and logos for reporters, researchers and community groups. Redrawn when new police figures are published.", "/media/", base)}
+{icons(base)}
+<link rel="stylesheet" href="{base}style.css">
+<script src="{base}copy.js" defer></script>
+</head>
+<body>
+{partial("header", base)}
+<main id="main">
+<header class="hero small"><div class="wrap"><div class="hero-text">
+  <p class="jc-crumb"><a href="{base}">Home</a> › Media kit</p>
+  <h1>Charts and data for your story</h1>
+  <p class="hero-lead">Free for news, research and community work. Everything here is redrawn when new police figures come out. The current figures cover {data.period}.</p>
+  <p class="share"><a class="wa" href="{kit}" download>Download everything (ZIP)</a></p>
+</div></div></header>
+<div class="wrap jc">
+<section aria-labelledby="facts">
+  <h2 class="big" id="facts">Quick facts</h2>
+  <ul class="facts">
+    <li>Police recorded <b>{num(now)}</b> serious crimes in Jamaica from {data.period}, {compared(now, was, data.prev)}.</li>
+    <li>Murders went from <b>{num(m_was)}</b> to <b>{num(m_now)}</b>.</li>
+    <li>These are crimes recorded by police for the year so far. They don’t show what caused a change.</li>
+  </ul>
+</section>
+<section aria-labelledby="charts">
+  <h2 class="big" id="charts">Charts</h2>
+  <p class="lead">Download a copy to keep this week’s figures. Embedded charts update by themselves.</p>
+  <div class="kit">{cards}</div>
+</section>
+<section aria-labelledby="cards">
+  <h2 class="big" id="cards">One image for each division</h2>
+  <p class="lead">Sized for social media and WhatsApp. Tap one to download it.</p>
+  <ul class="kit-divs">{each}</ul>
+</section>
+<section aria-labelledby="data">
+  <h2 class="big" id="data">Data</h2>
+  <p class="downloads"><a href="{base}data/divisions.csv" download>Division figures (CSV)</a><a href="{base}data/rates.csv" download>Rates per 100,000 (CSV)</a><a href="{base}data/murders.csv" download>Murders by year (CSV)</a></p>
+</section>
+<section aria-labelledby="credit">
+  <h2 class="big" id="credit">How to credit us</h2>
+  <div class="copybox"><p>{credit}</p><button type="button" data-copy="{credit}">Copy credit</button></div>
+  <p class="lead">For charts that show rates, also credit STATIN’s 2022 census. Please don’t crop out the source or change the figures.</p>
+  <h3 class="jc-h2">About the site, in two sentences</h3>
+  <div class="copybox"><p>{about}</p><button type="button" data-copy="{about}">Copy text</button></div>
+</section>
+<section aria-labelledby="logos">
+  <h2 class="big" id="logos">Logos</h2>
+  <div class="logos">{marks}</div>
+</section>
+<section aria-labelledby="ask">
+  <h2 class="big" id="ask">Need something else?</h2>
+  <p class="lead">For another chart, a different size or a question about the figures, email <a href="mailto:hi@jamaicacrimestats.com?subject=Media%20request">hi@jamaicacrimestats.com</a>.</p>
+</section>
+</div>
+</main>
+{partial("footer", base)}
+</body>
+</html>
+"""
 
 
 def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
-    global ICON
     out, source = Path(out), ROOT / "site"
     template = (source / "index.html").read_text(encoding="utf-8")
-    ICON = re.search(r'<link rel="icon"[^\n]*', template)[0]
     data = Data(data_dir)
     if out.exists():
         shutil.rmtree(out)
@@ -390,6 +486,9 @@ def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
         folder.mkdir(parents=True)
         (folder / "index.html").write_text(division(data, name), encoding="utf-8")
         paths.append(f"/divisions/{slug(name)}/")
+    made = media.write(data, out, CRIMES, compared, slug)
+    (out / "media" / "index.html").write_text(media_page(data, made), encoding="utf-8")
+    paths.append("/media/")
     urls = "".join(f"  <url><loc>{SITE_URL}{p}</loc><lastmod>{data.meta['checked']}</lastmod></url>\n" for p in paths)
     (out / "sitemap.xml").write_text(
         f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding="utf-8")

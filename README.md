@@ -84,6 +84,7 @@ number of divisions, and that every figure adds up to the police's own totals.
 | --- | --- |
 | `scrape.py` | Reads and checks the police page |
 | `build.py` | Writes the finished site: figures in the HTML, division pages, rates and sitemap |
+| `media.py` | Draws the media kit's charts, division images and logos |
 | `site/` | The site's source: HTML, CSS and JavaScript |
 | `site/data/` | The saved figures |
 | `tests/` | Tests, using a saved sample of the police page's tables |
@@ -100,6 +101,7 @@ git clone https://github.com/hughsio/crimestats-jamaica.git
 cd crimestats-jamaica
 python3 -m unittest discover -s tests      # run the tests
 python3 build.py                           # build the site into _site
+pip install playwright && python3 media.py # optional: media kit images (needs Chrome)
 python3 -m http.server -d _site 8000       # open http://localhost:8000
 ```
 
@@ -116,11 +118,11 @@ Here are my plans for the continued improvement of the site. The order may chang
 - [x] Parish map and area finder
 - [x] Rates per 100,000 people
 - [x] Open data downloads
+- [x] Media kit with charts, division images, logos and embed codes
 
 ### Next
 
 - [ ] **Weekly trends.** Show whether an area is improving, once enough reports are saved.
-- [ ] **Media kit.** Charts that reporters can embed or download, with the source built in.
 - [ ] **Privacy-friendly visitor counts**, to learn which pages help people.
 
 ### Later

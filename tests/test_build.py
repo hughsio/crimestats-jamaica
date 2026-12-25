@@ -37,7 +37,7 @@ class BuildTest(unittest.TestCase):
         self.assertNotIn("<!--", html)
 
     def test_division_pages(self):
-        self.assertEqual(len(self.paths), 20)
+        self.assertEqual(len(self.paths), 21)
         html, text = self.text("divisions/st-james")
         self.assertIn("257 serious crimes in the St. James division", text)
         self.assertIn("up 8.9% from 236", text)
@@ -52,8 +52,12 @@ class BuildTest(unittest.TestCase):
             titles.add(re.search("<title>(.*?)</title>", html)[1])
             for href in re.findall(r'(?:href|src)="(?!https?:|data:|mailto:|tel:|#)([^"#]+)', html):
                 target = (self.out / p.strip("/") / href).resolve()
+                if target.parts[-2:-1] in (('media',), ('divisions',)) and target.suffix in ('.png', '.zip'):
+                    # media.py makes these from the SVG files after the build.
+                    self.assertTrue(target.suffix == '.zip' or target.with_suffix('.svg').exists(), (p, href))
+                    continue
                 self.assertTrue((target / "index.html").exists() if target.is_dir() else target.exists(), (p, href))
-        self.assertEqual(len(titles), 20)
+        self.assertEqual(len(titles), 21)
 
     def test_contact_and_footer_on_every_page(self):
         for p in self.paths:
@@ -80,6 +84,15 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(rates["Kingston & St. Andrew"][1], 154)
         self.assertIn("both St. Catherine divisions together", self.text("divisions/st-catherine-north")[1])
         self.assertTrue((self.out / "data" / "rates.csv").exists())
+
+    def test_media_kit(self):
+        files = {f.stem for f in (self.out / "media").glob("*.svg")}
+        self.assertEqual(len(files), 9)
+        self.assertEqual(len(list((self.out / "media" / "divisions").glob("*.svg"))), 19)
+        for f in (self.out / "media").rglob("*.svg"):
+            ET.parse(f)
+        self.assertIn("Murders fell in 15 police divisions and rose in 3", self.text("media")[1])
+        self.assertIn("/media/divisions/st-james.png", self.text("divisions/st-james")[0])
 
     def test_sitemap(self):
         locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]
