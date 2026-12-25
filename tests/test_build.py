@@ -50,7 +50,7 @@ class BuildTest(unittest.TestCase):
         for p in self.paths:
             html, _ = self.text(p.strip("/"))
             titles.add(re.search("<title>(.*?)</title>", html)[1])
-            for href in re.findall(r'(?:href|src)="(?!https?:|data:|mailto:|tel:|#)([^"#]+)', html):
+            for href in re.findall(r'(?:href|src)="(?!https?:|data:|mailto:|tel:|#)([^"#?]+)', html):
                 target = (self.out / p.strip("/") / href).resolve()
                 if target.parts[-2:-1] in (('media',), ('divisions',)) and target.suffix in ('.png', '.zip'):
                     # media.py makes these from the SVG files after the build.
@@ -93,6 +93,12 @@ class BuildTest(unittest.TestCase):
             ET.parse(f)
         self.assertIn("Murders fell in 15 police divisions and rose in 3", self.text("media")[1])
         self.assertIn("/media/divisions/st-james.png", self.text("divisions/st-james")[0])
+
+    def test_styles_and_scripts_are_stamped(self):
+        for p in self.paths:
+            html, _ = self.text(p.strip("/"))
+            self.assertRegex(html, r'style\.css\?v=[0-9a-f]{8}"')
+            self.assertNotRegex(html, r'(style\.css|app\.js|copy\.js|d3\.min\.js)"')
 
     def test_sitemap(self):
         locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]

@@ -6,6 +6,7 @@ Standard library only. Usage: python build.py [--data site/data] [--out _site]
 """
 import argparse
 import csv
+import hashlib
 import datetime as dt
 import json
 import re
@@ -381,7 +382,7 @@ def media_page(data, made):
         link = f"{SITE_URL}/media/{name}.png"
         code = f'<a href="{SITE_URL}"><img src="{link}" alt="{title}" style="max-width:100%"></a>'
         cards += f"""<figure id="{name}">
-  <img src="{name}.png" width="1600" height="900" loading="lazy" alt="{escape(title)}. {escape(sub)}">
+  <img src="{name}.png" width="1600" height="900" style="max-width:100%;height:auto" loading="lazy" alt="{escape(title)}. {escape(sub)}">
   <figcaption><h3>{escape(title)}</h3>
   <p class="acts"><a href="{name}.png" download>Download PNG</a><a href="{name}.svg" download>SVG</a><button type="button" data-copy="{escape(code)}">Copy embed code</button></p></figcaption>
 </figure>
@@ -390,7 +391,7 @@ def media_page(data, made):
   <span class="acts"><a href="{n}.png" download>PNG</a><a href="{n}.svg" download>SVG</a></span></figcaption></figure>"""
                     for n, label in (("logo-on-light", "Logo for light backgrounds"), ("logo-on-dark", "Logo for dark backgrounds"), ("logo-mark", "Icon")))
     each = "".join(f'<li><a href="divisions/{slug(n)}.png" download="{slug(n)}-crime-figures.png">'
-                   f'<img src="divisions/{slug(n)}.png" width="1200" height="630" loading="lazy" alt="{escape(n)} serious crime figures"><span>{escape(n)}</span></a></li>' for n in sorted(data.names))
+                   f'<img src="divisions/{slug(n)}.png" width="1200" height="630" style="max-width:100%;height:auto" loading="lazy" alt="{escape(n)} serious crime figures"><span>{escape(n)}</span></a></li>' for n in sorted(data.names))
     credit = "Source: Jamaica Constabulary Force, via jamaicacrimestats.com"
     about = ("Jamaica Crime Stats (jamaicacrimestats.com) is a free, independent website that makes the Jamaica Constabulary Force’s "
              "published crime figures easy to explore, compare and share. It covers all 19 police divisions and checks for new figures every week.")
@@ -460,6 +461,16 @@ def media_page(data, made):
 """
 
 
+def stamp(out):
+    """Add a short code to each style and script address, so browsers fetch the new file whenever it changes."""
+    codes = {n: hashlib.sha256((out / n).read_bytes()).hexdigest()[:8] for n in ("style.css", "app.js", "copy.js", "vendor/d3.min.js")}
+    for page in out.rglob("*.html"):
+        html = page.read_text(encoding="utf-8")
+        for name, code in codes.items():
+            html = re.sub(rf'((?:href|src)="(?:\.\./)*{re.escape(name)})"', rf'\1?v={code}"', html)
+        page.write_text(html, encoding="utf-8")
+
+
 def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
     out, source = Path(out), ROOT / "site"
     template = (source / "index.html").read_text(encoding="utf-8")
@@ -493,6 +504,7 @@ def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
     (out / "sitemap.xml").write_text(
         f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n", encoding="utf-8")
+    stamp(out)
     return paths
 
 
