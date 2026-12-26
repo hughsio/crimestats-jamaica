@@ -20,6 +20,8 @@ import media
 SITE_URL = "https://www.jamaicacrimestats.com"
 ROOT = Path(__file__).resolve().parent
 ALL = "All divisions"
+# Visitor counts (Umami). Added to every page.
+ANALYTICS = '<script defer src="https://umami-manul-37.pikapod.net/script.js" data-website-id="11547bc3-5bef-433d-9c24-33b720fcd529"></script>'
 CENSUS = "https://statinja.gov.jm/PopCensus/Census2022/Population%20Change%20by%20Parish.aspx"
 # key: (label, plural used in sentences)
 CRIMES = {
@@ -138,7 +140,8 @@ def icons(base):
     return f"""<link rel="icon" href="{base}favicon.ico" sizes="48x48">
 <link rel="icon" href="{base}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{base}apple-touch-icon.png">
-<link rel="manifest" href="{base}site.webmanifest">"""
+<link rel="manifest" href="{base}site.webmanifest">
+{ANALYTICS}"""
 
 
 def partial(name, base):

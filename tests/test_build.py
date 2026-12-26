@@ -100,6 +100,10 @@ class BuildTest(unittest.TestCase):
             self.assertRegex(html, r'style\.css\?v=[0-9a-f]{8}"')
             self.assertNotRegex(html, r'(style\.css|app\.js|copy\.js|d3\.min\.js)"')
 
+    def test_visitor_counts_on_every_page(self):
+        for p in self.paths:
+            self.assertEqual(self.text(p.strip("/"))[0].count(build.ANALYTICS), 1, p)
+
     def test_sitemap(self):
         locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]
         self.assertEqual(locs, [build.SITE_URL + p for p in self.paths])
