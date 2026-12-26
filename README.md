@@ -119,7 +119,7 @@ Here are my plans for the continued improvement of the site. The order may chang
 - [x] Rates per 100,000 people
 - [x] Open data downloads
 - [x] Media kit with charts, division images, logos and embed codes
-- [x] Visitor counts
+- [x] Visitor and click counts, with a privacy note
 
 ### Next
 

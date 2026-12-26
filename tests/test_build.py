@@ -98,11 +98,14 @@ class BuildTest(unittest.TestCase):
         for p in self.paths:
             html, _ = self.text(p.strip("/"))
             self.assertRegex(html, r'style\.css\?v=[0-9a-f]{8}"')
-            self.assertNotRegex(html, r'(style\.css|app\.js|copy\.js|d3\.min\.js)"')
+            self.assertNotRegex(html, r'(style\.css|app\.js|copy\.js|track\.js|d3\.min\.js)"')
 
     def test_visitor_counts_on_every_page(self):
         for p in self.paths:
-            self.assertEqual(self.text(p.strip("/"))[0].count(build.ANALYTICS), 1, p)
+            html, _ = self.text(p.strip("/"))
+            self.assertEqual(html.count(build.ANALYTICS), 1, p)
+            self.assertIn("track.js", html)
+            self.assertIn("#privacy", html)
 
     def test_sitemap(self):
         locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]

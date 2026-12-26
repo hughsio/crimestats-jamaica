@@ -141,7 +141,8 @@ def icons(base):
 <link rel="icon" href="{base}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{base}apple-touch-icon.png">
 <link rel="manifest" href="{base}site.webmanifest">
-{ANALYTICS}"""
+{ANALYTICS}
+<script defer src="{base}track.js"></script>"""
 
 
 def partial(name, base):
@@ -466,7 +467,7 @@ def media_page(data, made):
 
 def stamp(out):
     """Add a short code to each style and script address, so browsers fetch the new file whenever it changes."""
-    codes = {n: hashlib.sha256((out / n).read_bytes()).hexdigest()[:8] for n in ("style.css", "app.js", "copy.js", "vendor/d3.min.js")}
+    codes = {n: hashlib.sha256((out / n).read_bytes()).hexdigest()[:8] for n in ("style.css", "app.js", "copy.js", "track.js", "vendor/d3.min.js")}
     for page in out.rglob("*.html"):
         html = page.read_text(encoding="utf-8")
         for name, code in codes.items():
