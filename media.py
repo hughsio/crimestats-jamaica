@@ -30,7 +30,7 @@ def word(n):
 
 def text(x, y, s, size=25, fill=INK, anchor="start", weight=400, face="Atkinson"):
     return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" '
-            f'font-weight="{weight}" font-family="{face},sans-serif">{escape(str(s))}</text>')
+            f'font-weight="{weight}" font-family="{face},system-ui,sans-serif">{escape(str(s))}</text>')
 
 
 def rect(x, y, w, h, fill, r=3):
@@ -40,7 +40,7 @@ def rect(x, y, w, h, fill, r=3):
 def svg(w, h, body, label, background="#fff"):
     fill = f'<rect width="{w}" height="{h}" fill="{background}"/>' if background else ""
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" '
-            f'aria-label="{escape(label)}"><style>{font_css()}</style>{fill}{body}</svg>')
+            f'aria-label="{escape(label)}">{fill}{body}</svg>')
 
 
 def chart(title, sub, body, source=SOURCE):
@@ -101,6 +101,9 @@ def history_chart(d):
     out += dot(*last) + text(x(last[0]) - 20, y(last[1]) + 6, f"{last[1]:,} in {last[0]}", 26, anchor="end", weight=700)
     below = now > last[1] * 0.25 and y(now) + 42 < 780
     out += dot(d.curr, now, "#fff") + text(x(d.curr) + (-14 if below else 40), y(now) + (42 if below else -24), f"{now:,} in {d.curr} so far", 26, anchor="end", weight=700)
+    if d.curr - last[0] > 1:
+        mx, my = (x(last[0]) + x(d.curr)) / 2, (y(last[1]) + y(now)) / 2
+        out += text(mx, my - 18, f"No {last[0] + 1} full-year total yet", 22, MUTED, anchor="middle")
     return out
 
 
@@ -176,6 +179,24 @@ def card(d, name, crimes, compared):
     return svg(1200, 630, body, f"{name}: {now:,} serious crimes, {compared}", GREEN)
 
 
+def home_card(d, compared):
+    """1200 x 630 share image for the home page, with live island-wide figures."""
+    now, was = d.pair("All divisions", "total")
+    m_now, m_was = d.pair("All divisions", "murder")
+    shapes = "".join(f'<path d="{p}" fill="#2b5e4b" stroke="{GREEN}" stroke-width="2"/>' for _, p in parishes())
+    body = f'<g transform="translate(612 150) scale(.68)">{shapes}</g>'
+    body += text(60, 108, "Jamaica crime statistics", 68, "#f3f7ef", weight=700, face="Bricolage")
+    body += text(60, 260, f"{now:,}", 130, GOLD, weight=700, face="Bricolage")
+    body += text(62, 314, "serious crimes", 34, "#f3f7ef", weight=600)
+    body += text(62, 358, compared, 28, PALE)
+    body += f'<line x1="60" x2="540" y1="406" y2="406" stroke="#3f7460" stroke-width="2"/>'
+    body += text(60, 448, "Murders", 26, PALE)
+    body += text(60, 506, f"{m_now:,}", 56, "#f3f7ef", weight=700, face="Bricolage")
+    body += text(240, 498, f"from {m_was:,} in {d.prev}", 26, PALE)
+    body += text(60, 592, f"{d.period}. Source: JCF", 24, PALE) + text(1140, 592, SITE, 26, GOLD, "end", 700)
+    return svg(1200, 630, body, f"Jamaica crime statistics: {now:,} serious crimes, {compared}", GREEN)
+
+
 def logos():
     mark = f'<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="{GREEN}"/>{BARS}</svg>'
 
@@ -196,6 +217,9 @@ def write(d, out, crimes, compared, slug):
         (folder / f"{name}.svg").write_text(s, encoding="utf-8")
     for name, s in logos().items():
         (folder / f"{name}.svg").write_text(s, encoding="utf-8")
+    all_now, all_was = d.pair("All divisions", "total")
+    all_line = f"the same as in that period of {d.prev}" if all_now == all_was else f"{'down' if all_now < all_was else 'up'} from {all_was:,} in the same period of {d.prev}"
+    (folder / "home.svg").write_text(home_card(d, all_line), encoding="utf-8")
     for n in d.names:
         now, was = d.pair(n, "total")
         line = f"the same as in that period of {d.prev}" if now == was else f"{'down' if now < was else 'up'} from {was:,} in the same period of {d.prev}"
@@ -207,6 +231,7 @@ def make_png(out=ROOT / "_site"):
     from playwright.sync_api import sync_playwright
     folder = Path(out) / "media"
     files = sorted(folder.rglob("*.svg"))
+    fonts = font_css()
     with sync_playwright() as p:
         try:
             browser = p.chromium.launch(channel="chrome")
@@ -217,7 +242,7 @@ def make_png(out=ROOT / "_site"):
             s = f.read_text(encoding="utf-8")
             w, h = (int(v) for v in re.search(r'width="(\d+)" height="(\d+)"', s).groups())
             page.set_viewport_size({"width": w, "height": h})
-            page.set_content(f'<body style="margin:0;background:transparent">{s}</body>')
+            page.set_content(f'<!doctype html><html><head><style>{fonts}body{{margin:0;background:transparent}}</style></head><body>{s}</body></html>')
             page.evaluate("document.fonts.ready")
             page.wait_for_timeout(60)
             page.screenshot(path=str(f.with_suffix(".png")), omit_background=True)
@@ -230,6 +255,10 @@ def make_png(out=ROOT / "_site"):
     with zipfile.ZipFile(folder / "jamaica-crime-stats-media-kit.zip", "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("READ ME.txt", note)
         for f in files:
+            if f.name == "home.svg":
+                z.write(f.with_suffix(".png"), "charts/home-overview.png")
+                z.write(f, "charts/home-overview.svg")
+                continue
             sub = "divisions" if f.parent.name == "divisions" else "logos" if f.name.startswith("logo") else "charts"
             z.write(f.with_suffix(".png"), f"{sub}/{f.stem}.png")
             if sub != "divisions":

@@ -119,21 +119,28 @@ class Data:
                 "since": lower[-1] if lower else years[0][0]}
 
 
-def head(title, description, path, base, image="/preview.png", alt="Jamaica crime statistics, with a map of the parishes"):
+def head(title, description, path, base, image="/media/home.png", alt="Jamaica crime statistics, with a map of the parishes",
+         image_version=None, jsonld=None, robots=None):
     url, t, d = f"{SITE_URL}{path}", escape(title), escape(description)
+    img_url = f"{SITE_URL}{image}" + (f"?v={quote(str(image_version))}" if image_version else "")
+    extra = f'\n<meta name="robots" content="{escape(robots)}">' if robots else ""
+    canonical = f'\n<link rel="canonical" href="{url}">' if path is not None else ""
+    og_url = f'\n<meta property="og:url" content="{url}">' if path is not None else ""
+    ld = ""
+    if jsonld:
+        payload = json.dumps(jsonld, ensure_ascii=False).replace("</", "<\\/")
+        ld = f'\n<script type="application/ld+json">{payload}</script>'
     return f"""<title>{t}</title>
-<meta name="description" content="{d}">
-<link rel="canonical" href="{url}">
+<meta name="description" content="{d}">{robots and extra or ""}{canonical}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Jamaica Crime Stats">
 <meta property="og:title" content="{t}">
-<meta property="og:description" content="{d}">
-<meta property="og:url" content="{url}">
-<meta property="og:image" content="{SITE_URL}{image}">
+<meta property="og:description" content="{d}">{og_url}
+<meta property="og:image" content="{escape(img_url)}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="{escape(alt)}">
-<meta name="twitter:card" content="summary_large_image">"""
+<meta name="twitter:card" content="summary_large_image">{ld}"""
 
 
 def icons(base):
@@ -141,6 +148,8 @@ def icons(base):
 <link rel="icon" href="{base}favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{base}apple-touch-icon.png">
 <link rel="manifest" href="{base}site.webmanifest">
+<link rel="preload" href="{base}fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{base}fonts/atkinson.woff2" as="font" type="font/woff2" crossorigin>
 {ANALYTICS}
 <script defer src="{base}track.js"></script>"""
 
@@ -203,13 +212,53 @@ def links(names, base, skip=None):
     return f'<ul class="jc-links">{items}</ul>'
 
 
+def stale_note(data):
+    """Return a plain-text note when the latest JCF report is more than 14 days older than the last check."""
+    checked = dt.date.fromisoformat(data.meta["checked"])
+    ended = dt.date.fromisoformat(data.meta["period_end"])
+    days = (checked - ended).days
+    if days > 14:
+        return (f"The latest report from the police page ends {day(data.meta['period_end'], True)} "
+                f"({days} days before our last check on {day(data.meta['checked'], True)}). "
+                "We will update as soon as the JCF publishes newer figures.")
+    return ""
+
+
 def home(data, html):
     total, before = data.pair(ALL, "total")
     m_now, m_before = data.pair(ALL, "murder")
     title = f"Jamaica Crime Statistics {data.curr}: Murders and Crime by Division"
     desc = (f"{num(total)} serious crimes and {num(m_now)} murders in Jamaica from {data.period}. "
             f"Compare all {len(data.names)} police divisions with {data.prev}.")
-    html = html.replace("<!--head-->", head(title, desc, "/", ""))
+    jsonld = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebSite",
+                "name": "Jamaica Crime Stats",
+                "url": f"{SITE_URL}/",
+                "description": desc,
+            },
+            {
+                "@type": "Dataset",
+                "name": f"Jamaica Serious Crime Statistics ({data.curr})",
+                "description": desc,
+                "url": f"{SITE_URL}/",
+                "temporalCoverage": f"{data.meta['period_start']}/{data.meta['period_end']}",
+                "dateModified": data.meta["checked"],
+                "spatialCoverage": {"@type": "Place", "name": "Jamaica"},
+                "creator": {"@type": "Organization", "name": "Jamaica Constabulary Force", "url": "https://jcf.gov.jm/"},
+                "publisher": {"@type": "Organization", "name": "Jamaica Crime Stats", "url": f"{SITE_URL}/"},
+                "isAccessibleForFree": True,
+                "distribution": [
+                    {"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": f"{SITE_URL}/data/divisions.csv"},
+                    {"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": f"{SITE_URL}/data/rates.csv"},
+                    {"@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": f"{SITE_URL}/data/murders.csv"},
+                ],
+            },
+        ],
+    }
+    html = html.replace("<!--head-->", head(title, desc, "/", "", "/media/home.png", image_version=data.meta["period_end"], jsonld=jsonld))
     html = html.replace("<!--icons-->", icons(""))
     html = html.replace("<!--divisions-->", areas(data))
     html = html.replace('<div class="rates" data-draw="rates"></div>', f'<div class="rates" data-draw="rates">{rate_rows(data)}</div>')
@@ -223,8 +272,11 @@ def home(data, html):
     def cell(a):
         now, was = data.pair(ALL, a["data-c"])
         if a["data-f"] == "dir":
+            if now == was:
+                return "unchanged"
             p = percent(now, was)
-            return f"{'down' if now < was else 'up'} " + (f"{abs(p):.1f}%" if p is not None else "n/a")
+            word = "down" if now < was else "up"
+            return f"{word} {abs(p):.1f}%" if p is not None else word
         return num(now if a["data-f"] == "curr" else was)
 
     simple = {
@@ -253,6 +305,10 @@ def home(data, html):
                 f"{num(c['chart'])} in its chart. This page uses the table.")
         html = html.replace('<div data-draw="conflictbox" hidden>', '<div data-draw="conflictbox">')
         html = html.replace('<dd data-draw="conflict"></dd>', f'<dd data-draw="conflict">{note}</dd>')
+    stale = stale_note(data)
+    if stale:
+        html = html.replace('<div data-draw="stalebox" hidden>', '<div data-draw="stalebox">')
+        html = html.replace('<dd data-draw="stale"></dd>', f'<dd data-draw="stale">{escape(stale)}</dd>')
     return html
 
 
@@ -325,18 +381,29 @@ def division(data, name):
 </section>
 """
     move = "" if total == before else f" ({signed(percent(total, before))} on {data.prev})" if before else ""
-    share = "https://wa.me/?text=" + quote(
+    plain_summary = (
         f"{name}: {num(total)} serious crimes from {data.period}{move}. "
-        f"Murders: {murders[0]}, against {murders[1]} in the same period of {data.prev}. {SITE_URL}{path}")
+        f"Murders: {murders[0]}, against {murders[1]} in the same period of {data.prev}. {SITE_URL}{path}"
+    )
+    share = "https://wa.me/?text=" + quote(plain_summary)
+    jsonld = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "All Jamaica", "item": f"{SITE_URL}/"},
+            {"@type": "ListItem", "position": 2, "name": name, "item": f"{SITE_URL}{path}"},
+        ],
+    }
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0c3527">
-{head(title, desc, path, base, f"/media/divisions/{slug(name)}.png", f"{name} serious crime figures")}
+{head(title, desc, path, base, f"/media/divisions/{slug(name)}.png", f"{name} serious crime figures", image_version=data.meta["period_end"], jsonld=jsonld)}
 {icons(base)}
 <link rel="stylesheet" href="{base}style.css">
+<script src="{base}copy.js" defer></script>
 </head>
 <body>
 {partial("header", base)}
@@ -345,7 +412,7 @@ def division(data, name):
   <p class="jc-crumb"><a href="{base}">All Jamaica</a> › {n}</p>
   <h1>{n} crime statistics, {data.curr} against {data.prev}</h1>
   <p class="hero-lead">{summary(data, name)}</p>
-  <p class="share"><a class="wa" href="{escape(share)}" target="_blank" rel="noopener">Share on WhatsApp</a><a class="get" href="{base}media/divisions/{slug(name)}.png" download="{slug(name)}-crime-figures.png">Download as an image</a></p>
+  <p class="share"><a class="wa" href="{escape(share)}" target="_blank" rel="noopener">Share on WhatsApp</a><button type="button" class="get copy-link" data-copy="{escape(plain_summary)}">Copy summary</button><a class="get" href="{base}media/divisions/{slug(name)}.png" download="{slug(name)}-crime-figures.png">Download as an image</a></p>
   <p class="source">Source: <a href="{data.meta['source']}">Jamaica Constabulary Force</a>. Figures can change as investigations continue.</p>
 </div></div></header>
 <div class="wrap jc">
@@ -399,13 +466,21 @@ def media_page(data, made):
     credit = "Source: Jamaica Constabulary Force, via jamaicacrimestats.com"
     about = ("Jamaica Crime Stats (jamaicacrimestats.com) is a free, independent website that makes the Jamaica Constabulary Force’s "
              "published crime figures easy to explore, compare and share. It covers all 19 police divisions and checks for new figures every week.")
+    jsonld = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Home", "item": f"{SITE_URL}/"},
+            {"@type": "ListItem", "position": 2, "name": "Media kit", "item": f"{SITE_URL}/media/"},
+        ],
+    }
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#0c3527">
-{head("Media Kit: Jamaica Crime Charts, Data and Logos", "Free charts, division images, data and logos for reporters, researchers and community groups. Redrawn when new police figures are published.", "/media/", base)}
+{head("Media Kit: Jamaica Crime Charts, Data and Logos", "Free charts, division images, data and logos for reporters, researchers and community groups. Redrawn when new police figures are published.", "/media/", base, "/media/home.png", image_version=data.meta["period_end"], jsonld=jsonld)}
 {icons(base)}
 <link rel="stylesheet" href="{base}style.css">
 <script src="{base}copy.js" defer></script>
@@ -440,7 +515,7 @@ def media_page(data, made):
 </section>
 <section aria-labelledby="data">
   <h2 class="big" id="data">Data</h2>
-  <p class="downloads"><a href="{base}data/divisions.csv" download>Division figures (CSV)</a><a href="{base}data/rates.csv" download>Rates per 100,000 (CSV)</a><a href="{base}data/murders.csv" download>Murders by year (CSV)</a></p>
+  <p class="downloads"><a href="{base}data/divisions.csv" download>Division figures (CSV)</a><a href="{base}data/rates.csv" download>Rates per 100,000 (CSV)</a><a href="{base}data/murders.csv" download>Murders by year (CSV)</a><a href="{base}data/trends.csv" download>Weekly snapshots (CSV)</a></p>
 </section>
 <section aria-labelledby="credit">
   <h2 class="big" id="credit">How to credit us</h2>
@@ -465,13 +540,64 @@ def media_page(data, made):
 """
 
 
+def not_found(data):
+    base = "/"
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c3527">
+{head("Page not found — Jamaica Crime Stats", "That page could not be found. Browse Jamaica's crime statistics by police division.", None, base, "/media/home.png", image_version=data.meta["period_end"], robots="noindex")}
+{icons(base)}
+<link rel="stylesheet" href="{base}style.css">
+</head>
+<body>
+{partial("header", base)}
+<main id="main">
+<header class="hero small"><div class="wrap"><div class="hero-text">
+  <h1>Page not found</h1>
+  <p class="hero-lead">That link may be old or mistyped. You can head back to the home page or choose a police division below.</p>
+  <p class="share"><a class="wa" href="{base}">Back to all Jamaica</a></p>
+</div></div></header>
+<div class="wrap jc">
+<section aria-labelledby="divisions-list">
+  <h2 class="jc-h2" id="divisions-list">Police divisions</h2>
+  {links(data.names, base)}
+</section>
+</div>
+</main>
+{partial("footer", base)}
+</body>
+</html>
+"""
+
+
+def write_trends(data_dir, out):
+    """Combine saved weekly history CSV snapshots into one tidy trends.csv file."""
+    history_dir = Path(data_dir) / "history"
+    files = sorted(history_dir.glob("*.csv")) if history_dir.exists() else []
+    order = ["murder", "shooting", "injured", "rape", "robbery", "breakin", "total"]
+    with open(Path(out) / "data" / "trends.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["period_end", "division", *order])
+        for snap in files:
+            m = re.match(r"(\d{4}-\d{2}-\d{2})\.csv$", snap.name)
+            if not m:
+                continue
+            period_end, year = m[1], m[1][:4]
+            with open(snap, encoding="utf-8") as sf:
+                for row in csv.DictReader(sf):
+                    w.writerow([period_end, row["division"], *(row[f"{c}_{year}"] for c in order)])
+
+
 def stamp(out):
     """Add a short code to each style and script address, so browsers fetch the new file whenever it changes."""
-    codes = {n: hashlib.sha256((out / n).read_bytes()).hexdigest()[:8] for n in ("style.css", "app.js", "copy.js", "track.js", "vendor/d3.min.js")}
+    codes = {n: hashlib.sha256((out / n).read_bytes()).hexdigest()[:8] for n in ("style.css", "app.js", "copy.js", "track.js")}
     for page in out.rglob("*.html"):
         html = page.read_text(encoding="utf-8")
         for name, code in codes.items():
-            html = re.sub(rf'((?:href|src)="(?:\.\./)*{re.escape(name)})"', rf'\1?v={code}"', html)
+            html = re.sub(rf'((?:href|src)="(?:(?:\.\./)*|/){re.escape(name)})"', rf'\1?v={code}"', html)
         page.write_text(html, encoding="utf-8")
 
 
@@ -494,6 +620,7 @@ def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
             was = {n: (r, c) for n, r, c in data.rates(crime, 1)}
             for n, r, c in data.rates(crime):
                 w.writerow([n, people[n], crime, was[n][1], c, f"{was[n][0]:.1f}", f"{r:.1f}"])
+    write_trends(data_dir, out)
     (out / "index.html").write_text(home(data, template), encoding="utf-8")
     paths = ["/"]
     for name in data.names:
@@ -504,6 +631,7 @@ def build(data_dir=ROOT / "site" / "data", out=ROOT / "_site"):
     made = media.write(data, out, CRIMES, compared, slug)
     (out / "media" / "index.html").write_text(media_page(data, made), encoding="utf-8")
     paths.append("/media/")
+    (out / "404.html").write_text(not_found(data), encoding="utf-8")
     urls = "".join(f"  <url><loc>{SITE_URL}{p}</loc><lastmod>{data.meta['checked']}</lastmod></url>\n" for p in paths)
     (out / "sitemap.xml").write_text(
         f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n', encoding="utf-8")

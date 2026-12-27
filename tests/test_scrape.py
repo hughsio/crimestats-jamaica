@@ -64,6 +64,12 @@ class ScrapeTest(unittest.TestCase):
         with self.assertRaisesRegex(scrape.PageError, "before the saved one"):
             self.go(PAGE.replace("December 19", "December 12"))
 
+    def test_cross_year_and_bad_range(self):
+        start, end = scrape.period("Serious Crimes Report for December 28, 2026 to January 3, 2027")
+        self.assertEqual((start, end), (dt.date(2026, 12, 28), dt.date(2027, 1, 3)))
+        with self.assertRaisesRegex(scrape.PageError, "after its end date"):
+            scrape.period("Serious Crimes Report for December 28 to January 3, 2027")
+
 
 if __name__ == "__main__":
     unittest.main()
