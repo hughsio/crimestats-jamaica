@@ -69,13 +69,20 @@ def number(v):
 
 def period(page):
     text = html.unescape(re.sub(r"<[^>]+>", " ", page))
-    m = re.search(r"Serious Crimes Report for\s+([A-Za-z]+)\s+(\d{1,2})(?:,?\s+\d{4})?\s+to\s+([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})", text)
+    m = re.search(
+        r"Serious Crimes Report for\s+([A-Za-z]+)\s+(\d{1,2})(?:,?\s+(\d{4}))?\s+to\s+([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})",
+        text,
+    )
     if not m:
         raise PageError("The report's date heading was not found")
+    start_year, end_year = m[3] or m[6], m[6]
     try:
-        start, end = (dt.datetime.strptime(f"{mo[:3]} {d} {m[5]}", "%b %d %Y").date() for mo, d in ((m[1], m[2]), (m[3], m[4])))
+        start = dt.datetime.strptime(f"{m[1][:3]} {m[2]} {start_year}", "%b %d %Y").date()
+        end = dt.datetime.strptime(f"{m[4][:3]} {m[5]} {end_year}", "%b %d %Y").date()
     except ValueError as e:
         raise PageError(f"Could not read the dates in {m[0]!r}") from e
+    if start > end:
+        raise PageError(f"The report start date ({start}) is after its end date ({end})")
     return start, end
 
 

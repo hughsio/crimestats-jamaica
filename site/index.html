@@ -6,9 +6,7 @@
 <meta name="theme-color" content="#0c3527">
 <!--head-->
 <!--icons-->
-<link rel="preload" href="fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script src="vendor/d3.min.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
@@ -115,6 +113,20 @@
   </div>
 </section>
 
+<section class="jc-card" id="compare" aria-labelledby="cmp-h">
+  <div>
+    <h2 class="jc-h2" id="cmp-h">Compare divisions side by side</h2>
+    <p class="jc-sub">Pick two or three police divisions to compare counts, change from <span data-draw="prev">last year</span>, and area rate per 100,000 people.</p>
+  </div>
+  <div class="jc-cmp-bar">
+    <label class="sr" for="cmp-1">First division</label><select id="cmp-1" class="dash-select" data-draw="cmpsel" data-slot="0"></select>
+    <label class="sr" for="cmp-2">Second division</label><select id="cmp-2" class="dash-select" data-draw="cmpsel" data-slot="1"></select>
+    <label class="sr" for="cmp-3">Third division (optional)</label><select id="cmp-3" class="dash-select" data-draw="cmpsel" data-slot="2"></select>
+  </div>
+  <div class="jc-scroll"><table class="jc-t jc-cmp"><thead data-draw="cmphead"></thead><tbody data-draw="cmpbody"></tbody></table></div>
+  <p class="jc-sub">Area rates use STATIN’s 2022 census. Where a parish has multiple police divisions, the rate covers the whole census area.</p>
+</section>
+
 <section class="jc-card" id="history">
   <div>
     <h2 class="jc-h2" id="hist-h">Murders each year since 1962</h2>
@@ -153,6 +165,7 @@
     <div><dt>The map groups divisions by name</dt><dd>Kingston, St. Andrew and St. Catherine each have more than one police division, so the map adds them together. Police boundaries may not follow parish lines exactly.</dd></div>
     <div id="privacy"><dt>Your privacy</dt><dd>We count visits and a few clicks, such as shares and downloads, to see what helps people. We use Umami, which doesn’t set cookies. It records the page, the site you came from, your device and browser type, and your rough location. We don’t ask for your name, show ads or sell this information. We never count clicks on police or support links.</dd></div>
     <div data-draw="conflictbox" hidden><dt>Two figures for one year</dt><dd data-draw="conflict"></dd></div>
+    <div data-draw="stalebox" hidden><dt>Report timing</dt><dd data-draw="stale"></dd></div>
   </dl>
 </section>
 
@@ -160,7 +173,7 @@
   <h2 class="big" id="data-h">Use the data</h2>
   <div class="prose">
     <p>Writing a story, a paper or a report? Download the figures and check them yourself. Please credit the Jamaica Constabulary Force for the crime figures and STATIN for the population figures.</p>
-    <p class="downloads"><a href="data/divisions.csv" download>Division figures (CSV)</a><a href="data/murders.csv" download>Murders by year (CSV)</a><a href="data/rates.csv" download>Rates per 100,000 (CSV)</a></p>
+    <p class="downloads"><a href="data/divisions.csv" download>Division figures (CSV)</a><a href="data/murders.csv" download>Murders by year (CSV)</a><a href="data/rates.csv" download>Rates per 100,000 (CSV)</a><a href="data/trends.csv" download>Weekly snapshots (CSV)</a></p>
     <p>Need a chart? The <a href="media/">media kit</a> has ready-made charts, an image for each division and embed codes, all free to use with credit.</p>
   </div>
 </section>

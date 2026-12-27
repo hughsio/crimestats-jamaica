@@ -87,18 +87,45 @@ class BuildTest(unittest.TestCase):
 
     def test_media_kit(self):
         files = {f.stem for f in (self.out / "media").glob("*.svg")}
-        self.assertEqual(len(files), 9)
+        self.assertEqual(len(files), 10)
+        self.assertIn("home", files)
         self.assertEqual(len(list((self.out / "media" / "divisions").glob("*.svg"))), 19)
         for f in (self.out / "media").rglob("*.svg"):
-            ET.parse(f)
+            content = f.read_text(encoding="utf-8")
+            self.assertNotIn("data:font/woff2", content, f.name)
+            ET.fromstring(content)
         self.assertIn("Murders fell in 15 police divisions and rose in 3", self.text("media")[1])
-        self.assertIn("/media/divisions/st-james.png", self.text("divisions/st-james")[0])
+        self.assertIn("/media/divisions/st-james.png?v=2026-12-19", self.text("divisions/st-james")[0])
+        self.assertIn("/media/home.png?v=2026-12-19", self.text("")[0])
 
     def test_styles_and_scripts_are_stamped(self):
         for p in self.paths:
             html, _ = self.text(p.strip("/"))
             self.assertRegex(html, r'style\.css\?v=[0-9a-f]{8}"')
-            self.assertNotRegex(html, r'(style\.css|app\.js|copy\.js|track\.js|d3\.min\.js)"')
+            self.assertNotRegex(html, r'(style\.css|app\.js|copy\.js|track\.js)"')
+            self.assertIn('fonts/bricolage.woff2', html)
+            self.assertIn('fonts/atkinson.woff2', html)
+            self.assertNotIn('d3.min.js', html)
+        not_found = (self.out / "404.html").read_text(encoding="utf-8")
+        self.assertRegex(not_found, r'/style\.css\?v=[0-9a-f]{8}"')
+        self.assertIn('content="noindex"', not_found)
+
+    def test_jsonld_and_copy_and_trends(self):
+        import csv
+        import json
+        for p in self.paths:
+            html, _ = self.text(p.strip("/"))
+            m = re.search(r'<script type="application/ld\+json">(.*?)</script>', html)
+            self.assertIsNotNone(m, p)
+            data = json.loads(m[1])
+            self.assertEqual(data["@context"], "https://schema.org")
+        div_html, _ = self.text("divisions/st-james")
+        self.assertIn("Copy summary", div_html)
+        self.assertIn("copy.js", div_html)
+        with open(self.out / "data" / "trends.csv", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 19)
+        self.assertEqual(rows[0]["period_end"], "2026-12-19")
 
     def test_visitor_counts_on_every_page(self):
         for p in self.paths:
@@ -110,11 +137,18 @@ class BuildTest(unittest.TestCase):
     def test_sitemap(self):
         locs = [e.text for e in ET.parse(self.out / "sitemap.xml").iter() if e.tag.endswith("loc")]
         self.assertEqual(locs, [build.SITE_URL + p for p in self.paths])
+        self.assertNotIn("404", " ".join(locs))
 
     def test_nothing_last_year(self):
         self.assertIsNone(build.percent(2, 0))
         self.assertEqual(build.percent(11, 16), -31.3)
         self.assertEqual(build.compared(2, 0, 2026), "up from 0 in the same period of 2026")
+
+    def test_stale_note(self):
+        data = build.Data(Path(self.tmp.name) / "data")
+        self.assertEqual(build.stale_note(data), "")
+        data.meta["checked"] = "2027-01-10"
+        self.assertIn("22 days before our last check", build.stale_note(data))
 
 
 if __name__ == "__main__":

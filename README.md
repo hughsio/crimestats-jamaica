@@ -1,7 +1,7 @@
 <div align="center">
 
 # Jamaica Crime Statistics
-<p> Providing a comprehensive view of the Jamaica Constablary Force's raw data </p>
+<p> Providing a comprehensive view of the Jamaica Constabulary Force's raw data </p>
 </div>
 
 **[www.jamaicacrimestats.com](https://www.jamaicacrimestats.com)** makes Jamaica's
@@ -56,6 +56,7 @@ These files are always current:
 - [`divisions.csv`](https://www.jamaicacrimestats.com/data/divisions.csv): counts by division. `curr` is this year so far and `prev` is the same period last year.
 - [`rates.csv`](https://www.jamaicacrimestats.com/data/rates.csv): rates per 100,000 people by area
 - [`murders.csv`](https://www.jamaicacrimestats.com/data/murders.csv): murders per year
+- [`trends.csv`](https://www.jamaicacrimestats.com/data/trends.csv): combined weekly snapshots from `site/data/history`
 
 Each police report is also kept in [`site/data/history`](site/data/history), named
 by the date it ends. Please credit the Jamaica Constabulary Force for crime
@@ -83,14 +84,13 @@ number of divisions, and that every figure adds up to the police's own totals.
 | Path | What it is |
 | --- | --- |
 | `scrape.py` | Reads and checks the police page |
-| `build.py` | Writes the finished site: figures in the HTML, division pages, rates and sitemap |
-| `media.py` | Draws the media kit's charts, division images and logos |
+| `build.py` | Writes the finished site: figures in the HTML, division pages, rates, trends, 404 page and sitemap |
+| `media.py` | Draws the media kit's charts, division images, homepage share card and logos |
 | `site/` | The site's source: HTML, CSS and JavaScript |
 | `site/data/` | The saved figures |
 | `tests/` | Tests, using a saved sample of the police page's tables |
 
-The Python code uses only the standard library. Charts use [D3](https://d3js.org),
-which is included.
+The Python code uses only the standard library, and the frontend uses zero external JavaScript dependencies.
 
 ## Run it on your computer
 
@@ -142,5 +142,5 @@ Corrections and ideas are welcome.
 
 - Crime figures: Jamaica Constabulary Force
 - Population: Statistical Institute of Jamaica (STATIN)
-- Charts: [D3](https://d3js.org), under its [ISC licence](site/vendor/d3-LICENSE.txt)
 - Fonts: Bricolage Grotesque and Atkinson Hyperlegible Next, under [their licences](site/fonts/LICENSE.txt)
+- Code licence: [MIT](LICENSE)
