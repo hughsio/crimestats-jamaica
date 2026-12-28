@@ -2,7 +2,7 @@ name: Update and publish
 
 on:
   schedule:
-    - cron: "17 13 * * 3"   # Wednesdays, 8:17 am in Jamaica
+    - cron: "13 7 * * 1"   # Changed to Mondays at 7:15 am
   push:
     branches: [main]
   workflow_dispatch:
